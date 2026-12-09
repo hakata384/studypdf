@@ -10,6 +10,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>StudyPDF Offline — オフライン対応PDF学習＆忘却曲線復習アプリ</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -922,11 +923,18 @@
         }
       ];
 
-      // Runtime cache for offline PDF blobs & object URLs
+      // Configure PDF.js worker (precached by Service Worker for offline use)
+      const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const PDFJS_CMAP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
+      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+      }
+
+      // Runtime cache for offline PDF bytes & PDF.js document instances
       const runtimePdfBlobs = new Map(); // docId -> Uint8Array
+      const runtimePdfDocs = new Map();  // docId -> pdfjsDoc
       const runtimePdfUrls = new Map();  // docId -> objectURL
-      let currentFrameDocId = null;
-      let currentFramePage = null;
+      let renderTaskId = 0;
 
       let state = {
         activeTab: 'study',
@@ -1012,7 +1020,7 @@
           const db = await openPdfDb();
           await new Promise((resolve, reject) => {
             const tx = db.transaction(IDB_STORE, 'readwrite');
-            tx.objectStore(IDB_STORE).put(uint8Array, docId);
+            tx.objectStore(IDB_STORE).put(new Uint8Array(uint8Array), docId);
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error);
           });
@@ -1053,41 +1061,23 @@
         }
       }
 
-      // ==================== PURE-JS OFFLINE PDF HELPERS ====================
-      function detectPdfPageCount(bytes) {
-        try {
-          const decoder = new TextDecoder('latin1');
-          const text = decoder.decode(bytes);
-          const countMatches = [...text.matchAll(/\/Type\s*\/Pages[\s\S]{0,200}?\/Count\s+(\d+)/g)];
-          if (countMatches.length > 0) {
-            const maxCount = Math.max(...countMatches.map((m) => parseInt(m[1], 10) || 1));
-            if (maxCount > 0 && maxCount < 10000) return maxCount;
-          }
-          const pageMatches = text.match(/\/Type\s*\/Page\b(?!s)/g);
-          if (pageMatches && pageMatches.length > 0) return pageMatches.length;
-        } catch (err) {
-          // Fallback below
+      async function getOrLoadPdfJsDoc(docId) {
+        if (runtimePdfDocs.has(docId)) return runtimePdfDocs.get(docId);
+        let bytes = runtimePdfBlobs.get(docId);
+        if (!bytes) {
+          bytes = await loadPdfBytesFromIdb(docId);
+          if (bytes) runtimePdfBlobs.set(docId, bytes);
         }
-        return 1;
-      }
-
-      function extractOfflinePdfSnippets(bytes) {
-        try {
-          const decoder = new TextDecoder('latin1');
-          const raw = decoder.decode(bytes);
-          const found = [];
-          const regex = /\(([^()\\]{5,120})\)\s*Tj/g;
-          let m;
-          while ((m = regex.exec(raw)) !== null && found.length < 15) {
-            const cleaned = m[1].replace(/[^\x20-\x7E]/g, '').trim();
-            if (cleaned.length >= 5 && !found.includes(cleaned)) {
-              found.push(cleaned);
-            }
-          }
-          return found;
-        } catch (err) {
-          return [];
-        }
+        if (!bytes || !window.pdfjsLib) return null;
+        // Pass a fresh copy so PDF.js worker does not detach our stored Uint8Array
+        const loadingTask = window.pdfjsLib.getDocument({
+          data: new Uint8Array(bytes),
+          cMapUrl: PDFJS_CMAP_URL,
+          cMapPacked: true
+        });
+        const pdfDoc = await loadingTask.promise;
+        runtimePdfDocs.set(docId, pdfDoc);
+        return pdfDoc;
       }
 
       function getOrCreatePdfUrl(docId) {
@@ -1332,11 +1322,12 @@
       async function renderCurrentPdfPage() {
         const doc = getActiveDoc();
         if (!doc) return;
+        const myTask = ++renderTaskId;
 
         const banner = $('pdf-reupload-banner');
+        const loader = $('pdf-loading-indicator');
         const canvas = $('pdf-canvas');
         const nativeWrap = $('native-pdf-wrap');
-        const nativeFrame = $('native-pdf-frame');
 
         $('page-num-input').value = doc.currentPage;
         $('page-num-input').max = doc.numPages;
@@ -1345,65 +1336,82 @@
         $('btn-prev-page').disabled = doc.currentPage <= 1;
         $('btn-next-page').disabled = doc.currentPage >= doc.numPages;
 
+        nativeWrap.classList.add('hidden');
+        canvas.classList.remove('hidden');
+
         if (doc.isSample) {
           banner.classList.add('hidden');
-          nativeWrap.classList.add('hidden');
-          canvas.classList.remove('hidden');
+          loader.classList.add('hidden');
           renderSamplePageOnCanvas(doc.currentPage);
           if (!$('extract-panel').classList.contains('hidden')) {
-            renderExtractedSnippets();
+            await renderExtractedSnippets();
           }
           return;
         }
 
-        // Try runtime cache, then IndexedDB
-        if (!runtimePdfBlobs.has(doc.id)) {
-          const restored = await loadPdfBytesFromIdb(doc.id);
-          if (restored) {
-            runtimePdfBlobs.set(doc.id, restored);
-          }
-        }
+        loader.classList.remove('hidden');
+        try {
+          const pdfDoc = await getOrLoadPdfJsDoc(doc.id);
+          if (myTask !== renderTaskId) return;
 
-        const pdfUrl = getOrCreatePdfUrl(doc.id);
-        if (!pdfUrl) {
-          banner.classList.remove('hidden');
-          nativeWrap.classList.add('hidden');
-          canvas.classList.remove('hidden');
+          if (!pdfDoc) {
+            banner.classList.remove('hidden');
+            loader.classList.add('hidden');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 560;
+            canvas.height = 300;
+            canvas.style.width = '100%';
+            canvas.style.height = 'auto';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 560, 300);
+            ctx.fillStyle = '#475569';
+            ctx.font = '600 16px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(doc.name, 280, 130);
+            ctx.font = '400 13px system-ui, sans-serif';
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText('端末からPDFファイルを再選択して表示してください', 280, 165);
+            return;
+          }
+
+          if (doc.numPages !== pdfDoc.numPages) {
+            doc.numPages = pdfDoc.numPages;
+            $('page-num-input').max = doc.numPages;
+            $('page-count-label').textContent = doc.numPages;
+            saveState();
+          }
+
+          banner.classList.add('hidden');
+          const page = await pdfDoc.getPage(doc.currentPage);
+          if (myTask !== renderTaskId) return;
+
+          const baseViewport = page.getViewport({ scale: 1.0 });
+          const containerW = Math.max(280, $('pdf-drop-zone').clientWidth - 28);
+          const fitScale = containerW / baseViewport.width;
+          const effectiveScale = fitScale * state.zoom;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const viewport = page.getViewport({ scale: effectiveScale * dpr });
+
           const ctx = canvas.getContext('2d');
-          canvas.width = 560;
-          canvas.height = 300;
-          canvas.style.width = '100%';
-          canvas.style.height = 'auto';
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, 560, 300);
-          ctx.fillStyle = '#475569';
-          ctx.font = '600 16px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(doc.name, 280, 135);
-          ctx.font = '400 13px system-ui, sans-serif';
-          ctx.fillStyle = '#94a3b8';
-          ctx.fillText('端末からPDFファイルを再選択して表示してください', 280, 168);
-          return;
-        }
+          canvas.width = Math.round(viewport.width);
+          canvas.height = Math.round(viewport.height);
+          canvas.style.width = `${Math.round(viewport.width / dpr)}px`;
+          canvas.style.height = `${Math.round(viewport.height / dpr)}px`;
 
-        banner.classList.add('hidden');
-        canvas.classList.add('hidden');
-        nativeWrap.classList.remove('hidden');
-        $('native-pdf-status').textContent = `オフライン表示中（P.${doc.currentPage} / 全${doc.numPages}ページ）`;
-        nativeFrame.style.height = `${Math.round(54 * state.zoom)}vh`;
-
-        if (currentFrameDocId !== doc.id || currentFramePage !== doc.currentPage) {
-          currentFrameDocId = doc.id;
-          currentFramePage = doc.currentPage;
-          nativeFrame.src = `${pdfUrl}#page=${doc.currentPage}`;
-        }
-
-        if (!$('extract-panel').classList.contains('hidden')) {
-          renderExtractedSnippets();
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          if (myTask === renderTaskId && !$('extract-panel').classList.contains('hidden')) {
+            await renderExtractedSnippets();
+          }
+        } catch (err) {
+          showToast('PDFページの描画に失敗しました。一度ネット接続下でアプリを再読み込みしてください。', 'error');
+        } finally {
+          if (myTask === renderTaskId) {
+            loader.classList.add('hidden');
+          }
         }
       }
 
-      function renderExtractedSnippets() {
+      async function renderExtractedSnippets() {
         const doc = getActiveDoc();
         const container = $('extracted-snippets');
         container.innerHTML = '';
@@ -1413,15 +1421,29 @@
           const page = SAMPLE_PAGES[doc.currentPage - 1];
           snippets = page ? page.snippets : [];
         } else {
-          const bytes = runtimePdfBlobs.get(doc.id);
-          if (bytes) {
-            snippets = extractOfflinePdfSnippets(bytes);
+          try {
+            const pdfDoc = await getOrLoadPdfJsDoc(doc.id);
+            if (pdfDoc) {
+              const page = await pdfDoc.getPage(doc.currentPage);
+              const textContent = await page.getTextContent();
+              const fullText = textContent.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+              if (fullText) {
+                snippets = fullText
+                  .split(/(?<=[。.!?！？])\s+/)
+                  .map((s) => s.trim())
+                  .filter((s) => s.length >= 6)
+                  .slice(0, 14);
+                if (snippets.length === 0) snippets = [fullText.slice(0, 140)];
+              }
+            }
+          } catch (err) {
+            snippets = [];
           }
         }
 
         if (snippets.length === 0) {
           container.innerHTML =
-            '<p style="font-size:12px; color:var(--text-muted); margin:0;">オフライン簡易抽出で読み取れる平文テキストがありません（圧縮済み・画像PDFの場合）。PDFビューア上で直接コピーして右のフォームに貼り付けてください。</p>';
+            '<p style="font-size:12px; color:var(--text-muted); margin:0;">このページから抽出できるテキストがありません（スキャン画像のみのPDFなど）。</p>';
           return;
         }
 
@@ -1447,31 +1469,40 @@
           showToast('PDFファイル（.pdf）を選択してください', 'warning');
           return;
         }
+        if (!window.pdfjsLib) {
+          showToast('PDF表示エンジンが未読み込みです。一度ネットに繋いでアプリを更新してください。', 'error');
+          return;
+        }
 
         try {
           const arrayBuffer = await file.arrayBuffer();
           const bytes = new Uint8Array(arrayBuffer);
-          const detectedPages = detectPdfPageCount(bytes);
+          const loadingTask = window.pdfjsLib.getDocument({
+            data: new Uint8Array(bytes),
+            cMapUrl: PDFJS_CMAP_URL,
+            cMapPacked: true
+          });
+          const pdfDoc = await loadingTask.promise;
 
           let existing = state.docs.find((d) => !d.isSample && d.name === file.name);
           if (existing) {
-            existing.numPages = Math.max(existing.numPages || 1, detectedPages);
-            if (existing.currentPage > existing.numPages) existing.currentPage = 1;
+            existing.numPages = pdfDoc.numPages;
+            if (existing.currentPage > pdfDoc.numPages) existing.currentPage = 1;
             if (runtimePdfUrls.has(existing.id)) {
               URL.revokeObjectURL(runtimePdfUrls.get(existing.id));
               runtimePdfUrls.delete(existing.id);
             }
             runtimePdfBlobs.set(existing.id, bytes);
+            runtimePdfDocs.set(existing.id, pdfDoc);
             await savePdfBytesToIdb(existing.id, bytes);
             state.activeDocId = existing.id;
-            currentFrameDocId = null;
-            showToast(`「${file.name}」を再読み込みしました（全${existing.numPages}ページ）`, 'success');
+            showToast(`「${file.name}」を再読み込みしました（全${pdfDoc.numPages}ページ）`, 'success');
           } else {
             const newDoc = {
               id: uid('pdf'),
               name: file.name,
               isSample: false,
-              numPages: detectedPages,
+              numPages: pdfDoc.numPages,
               currentPage: 1,
               pageStatuses: { 1: 'studying' },
               pageNotes: {},
@@ -1479,17 +1510,17 @@
             };
             state.docs.unshift(newDoc);
             runtimePdfBlobs.set(newDoc.id, bytes);
+            runtimePdfDocs.set(newDoc.id, pdfDoc);
             await savePdfBytesToIdb(newDoc.id, bytes);
             state.activeDocId = newDoc.id;
-            currentFrameDocId = null;
-            showToast(`「${file.name}」を端末に保存して読み込みました（全${detectedPages}ページ）`, 'success');
+            showToast(`「${file.name}」を端末に保存して読み込みました（全${pdfDoc.numPages}ページ）`, 'success');
           }
 
           state.activeTab = 'study';
           saveState();
           renderAll();
         } catch (err) {
-          showToast('PDFの読み込みに失敗しました', 'error');
+          showToast('PDFの読み込みに失敗しました。パスワード保護されていないPDFか確認してください。', 'error');
         }
       }
 
@@ -1813,6 +1844,7 @@
                   runtimePdfUrls.delete(doc.id);
                 }
                 runtimePdfBlobs.delete(doc.id);
+                runtimePdfDocs.delete(doc.id);
                 await deletePdfBytesFromIdb(doc.id);
                 if (state.activeDocId === doc.id) {
                   state.activeDocId = state.docs[0].id;
