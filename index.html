@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-title" content="StudyPDF" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>StudyPDF Offline — オフライン対応PDF学習＆忘却曲線復習アプリ</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #94a3b8;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-soft: #eef2ff;
+      --primary-border: #c7d2fe;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --rose-border: #fecdd3;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.14);
+      --radius-lg: 12px;
+      --radius-xl: 16px;
+      --radius-2xl: 20px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: 68px;
+    }
+    @media (min-width: 768px) {
+      body { padding-bottom: 0; }
+    }
+
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: transparent; }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    .hidden { display: none !important; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0,0,0,0); border: 0;
+    }
+
+    /* Icons */
+    .icon { width: 16px; height: 16px; display: inline-block; vertical-align: middle; flex-shrink: 0; }
+    .icon-sm { width: 14px; height: 14px; }
+    .icon-lg { width: 26px; height: 26px; }
+
+    /* Header */
+    .app-header {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 1280px; margin: 0 auto; padding: 0 12px; height: 56px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    @media (min-width: 640px) { .header-inner { padding: 0 20px; } }
+
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--primary); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: var(--shadow-sm); flex-shrink: 0;
+    }
+    .brand-text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .brand-title { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; white-space: nowrap; }
+    .offline-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px;
+      background: var(--emerald-soft); color: var(--emerald);
+      font-size: 11px; font-weight: 600; white-space: nowrap;
+    }
+    .offline-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); }
+
+    /* Desktop Nav */
+    .desktop-nav {
+      display: none;
+      align-items: center; gap: 4px;
+      background: var(--surface-subtle); padding: 4px; border-radius: 12px;
+    }
+    @media (min-width: 768px) { .desktop-nav { display: flex; } }
+
+    .nav-tab {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 9px;
+      font-size: 13px; font-weight: 500; color: var(--text-muted);
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+      white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active {
+      background: var(--surface); color: var(--primary); font-weight: 600;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Mobile Bottom Tab Bar */
+    .mobile-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 35;
+      background: rgba(255, 255, 255, 0.98);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      gap: 4px;
+    }
+    @media (min-width: 768px) { .mobile-nav { display: none; } }
+
+    .mobile-tab {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; padding: 6px 4px; border-radius: 10px;
+      font-size: 11px; font-weight: 500; color: var(--text-muted);
+      position: relative;
+    }
+    .mobile-tab.active { color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+    .mobile-badge {
+      position: absolute; top: 3px; right: calc(50% - 22px);
+      min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
+    }
+
+    .badge-due {
+      padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: #fef3c7; color: #92400e;
+    }
+    .badge-clear {
+      padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: #d1fae5; color: #065f46;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 13px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #fff; box-shadow: var(--shadow-sm); }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline {
+      background: var(--surface); color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover { background: var(--bg); color: var(--text); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary); }
+    .btn-soft:hover { background: #e0e7ff; }
+    .btn-amber { background: #fef3c7; color: #92400e; }
+    .btn-amber:hover { background: #fde68a; }
+    .btn-danger { background: var(--rose); color: #fff; }
+    .btn-danger:hover { background: #be123c; }
+    .btn-icon {
+      width: 34px; height: 34px; padding: 0; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text-muted);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .btn-icon:hover { background: var(--surface-subtle); color: var(--text); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 9px; }
+    .btn-full { width: 100%; }
+
+    /* Layout */
+    .main-container {
+      flex: 1; width: 100%; max-width: 1280px; margin: 0 auto;
+      padding: 14px 12px 24px;
+    }
+    @media (min-width: 640px) { .main-container { padding: 16px 20px 28px; } }
+
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-sm);
+    }
+    .card-pad { padding: 14px; }
+    @media (min-width: 640px) { .card-pad { padding: 16px; } }
+
+    /* Toolbar */
+    .doc-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px;
+    }
+    .doc-toolbar-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; }
+    .doc-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .select-input, .text-input, .textarea-input {
+      width: 100%; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--surface); padding: 8px 11px; font-size: 13px; color: var(--text);
+      outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .select-input:focus, .text-input:focus, .textarea-input:focus {
+      border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+    .textarea-input { resize: vertical; line-height: 1.55; }
+    .doc-select { max-width: 320px; font-weight: 600; background: var(--bg); }
+
+    .progress-pill {
+      display: none; align-items: center; padding: 4px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; background: var(--primary-soft); color: var(--primary);
+      white-space: nowrap;
+    }
+    @media (min-width: 640px) { .progress-pill { display: inline-flex; } }
+
+    .segmented {
+      display: inline-flex; background: var(--surface-subtle); padding: 3px; border-radius: 10px; gap: 2px;
+    }
+    .seg-btn {
+      padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--text-muted);
+      transition: background 0.15s, color 0.15s;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active-default { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+    .seg-btn.active-primary { background: var(--primary); color: #fff; box-shadow: var(--shadow-sm); }
+    .seg-btn.active-emerald { background: var(--emerald); color: #fff; box-shadow: var(--shadow-sm); }
+
+    /* Study Split Grid */
+    .study-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+    @media (min-width: 1024px) {
+      .study-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+    }
+    @media (min-width: 1200px) {
+      .study-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
+    }
+
+    /* Viewer */
+    .viewer-card { overflow: hidden; display: flex; flex-direction: column; }
+    .viewer-bar {
+      padding: 9px 12px; background: #f8fafc; border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .viewer-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .page-input {
+      width: 50px; text-align: center; padding: 5px 6px; border-radius: 8px;
+      border: 1px solid var(--border); background: #fff; font-size: 13px; font-weight: 600;
+    }
+    .zoom-label { font-size: 12px; font-weight: 700; color: var(--text-muted); min-width: 42px; text-align: center; }
+
+    .drop-zone {
+      position: relative; background: #eef2f6;
+      min-height: 400px; max-height: 70vh; overflow: auto;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      padding: 14px; transition: background 0.15s, border-color 0.15s;
+    }
+    .drop-zone.drop-active { background: var(--primary-soft); outline: 2px dashed var(--primary); outline-offset: -8px; }
+
+    #pdf-canvas {
+      max-width: 100%; height: auto; background: #fff;
+      border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-md);
+    }
+    .native-pdf-wrap { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+    .native-pdf-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 12px; border-radius: 10px;
+      background: #fff; border: 1px solid var(--border); font-size: 12px; color: var(--text-muted);
+    }
+    .native-pdf-frame {
+      width: 100%; height: 56vh; min-height: 360px;
+      border: 1px solid var(--border); border-radius: 10px; background: #fff;
+    }
+    .reupload-banner {
+      width: 100%; max-width: 560px; padding: 12px 14px; margin-bottom: 12px;
+      border-radius: 12px; background: var(--amber-soft); border: 1px solid var(--amber-border);
+      color: #78350f; font-size: 12px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .drop-hint { margin: 12px 0 0; font-size: 11px; color: var(--text-soft); text-align: center; }
+
+    /* Extract Drawer */
+    .extract-panel {
+      border-top: 1px solid var(--border); background: #f5f7ff; padding: 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .extract-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .extract-title { font-size: 12px; font-weight: 700; color: #312e81; display: flex; align-items: center; gap: 6px; }
+    .snippet-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 144px; overflow-y: auto; }
+    .snippet-btn {
+      text-align: left; font-size: 12px; padding: 6px 10px; border-radius: 8px;
+      background: #fff; border: 1px solid var(--primary-border); color: var(--text-muted);
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+    .snippet-btn:hover { background: var(--primary); color: #fff; }
+
+    /* Form & Cards List */
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .section-title { font-size: 14px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 6px; }
+    .pill-muted {
+      padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: var(--surface-subtle); color: var(--text-muted);
+    }
+    .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .form-stack { display: flex; flex-direction: column; gap: 10px; }
+    .form-row { display: flex; align-items: center; gap: 8px; }
+
+    .mini-list { display: flex; flex-direction: column; gap: 8px; max-height: 270px; overflow-y: auto; }
+    .mini-card {
+      padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: #f8fafc; display: flex; flex-direction: column; gap: 5px;
+    }
+    .mini-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .tag-chip {
+      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      background: var(--primary-soft); color: var(--primary);
+    }
+    .status-chip-due {
+      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      background: #fef3c7; color: #92400e;
+    }
+    .status-chip-ok {
+      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      background: #d1fae5; color: #065f46;
+    }
+    .mini-q { font-size: 12px; font-weight: 700; color: var(--text); margin: 0; }
+    .mini-a { font-size: 12px; color: var(--text-muted); margin: 0; }
+    .empty-note { font-size: 12px; color: var(--text-soft); text-align: center; padding: 14px 4px; margin: 0; }
+
+    /* Review Stage */
+    .review-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px;
+    }
+    .review-stage { max-width: 680px; margin: 0 auto; width: 100%; }
+    .review-card { border-radius: var(--radius-2xl); overflow: hidden; }
+    .review-card-head {
+      padding: 12px 18px; background: #f8fafc; border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .review-card-body {
+      padding: 24px 20px; min-height: 230px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 20px;
+    }
+    .review-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-soft); margin: 0 0 8px; }
+    .review-label.ans { color: var(--emerald); }
+    .review-question { font-size: 19px; font-weight: 700; line-height: 1.6; margin: 0; white-space: pre-wrap; }
+    .review-answer-box { padding-top: 18px; border-top: 1px dashed var(--border-strong); }
+    .review-answer { font-size: 15px; line-height: 1.7; color: #334155; margin: 0; white-space: pre-wrap; }
+    .review-card-foot { padding: 14px 18px; background: #f8fafc; border-top: 1px solid var(--border); }
+
+    .rate-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+    @media (min-width: 640px) { .rate-grid { grid-template-columns: repeat(4, 1fr); } }
+    .rate-btn {
+      padding: 10px 8px; border-radius: 12px; display: flex; flex-direction: column;
+      align-items: center; gap: 2px; border: 1px solid transparent; transition: filter 0.15s;
+    }
+    .rate-btn:hover { filter: brightness(0.96); }
+    .rate-1 { background: var(--rose-soft); border-color: var(--rose-border); color: #9f1239; }
+    .rate-2 { background: var(--amber-soft); border-color: var(--amber-border); color: #92400e; }
+    .rate-3 { background: var(--primary-soft); border-color: var(--primary-border); color: #3730a3; }
+    .rate-4 { background: var(--emerald-soft); border-color: #a7f3d0; color: #065f46; }
+    .rate-title { font-size: 12px; font-weight: 700; }
+    .rate-sub { font-size: 11px; opacity: 0.85; }
+
+    .review-empty { padding: 34px 20px; text-align: center; border-radius: var(--radius-2xl); }
+    .trophy-circle {
+      width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 12px;
+      background: var(--emerald-soft); color: var(--emerald);
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    /* Library View */
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (min-width: 1024px) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--text-muted); margin: 0; }
+    .kpi-val { font-size: 24px; font-weight: 700; margin: 4px 0 0; }
+
+    .lib-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+    @media (min-width: 1024px) { .lib-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); } }
+
+    .doc-item {
+      padding: 14px; border-radius: 14px; border: 1px solid var(--border);
+      background: #f8fafc; display: flex; flex-direction: column; gap: 10px;
+    }
+    .doc-item-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .doc-name { font-size: 14px; font-weight: 700; color: var(--text); word-break: break-word; }
+    .doc-meta { font-size: 12px; color: var(--text-muted); margin: 3px 0 0; }
+    .progress-row { display: flex; align-items: center; gap: 10px; }
+    .progress-track { flex: 1; height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Offline Guide Banner */
+    .offline-guide {
+      padding: 12px 14px; border-radius: 14px;
+      background: linear-gradient(135deg, #eef2ff 0%, #ecfdf5 100%);
+      border: 1px solid var(--primary-border);
+      font-size: 12px; color: #1e293b; line-height: 1.6;
+    }
+    .offline-guide strong { color: #312e81; }
+
+    /* Modal & Toast */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box {
+      background: #fff; border-radius: 18px; border: 1px solid var(--border);
+      box-shadow: var(--shadow-lg); max-width: 360px; width: 100%; padding: 20px;
+    }
+    .toast-wrap {
+      position: fixed; bottom: 76px; right: 14px; z-index: 60;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    @media (min-width: 768px) { .toast-wrap { bottom: 18px; right: 18px; } }
+    .toast {
+      pointer-events: auto; padding: 10px 14px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; color: #fff; box-shadow: var(--shadow-lg);
+      animation: fadeUp 0.2s ease-out;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">StudyPDF</span>
+          <span class="offline-pill" title="ネット接続なしで動作します">
+            <span class="offline-dot"></span>オフライン対応
+          </span>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="desktop-nav" aria-label="メインナビゲーション">
+        <button id="tab-study" type="button" class="nav-tab">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>新規学習</span>
+        </button>
+        <button id="tab-review" type="button" class="nav-tab">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>復習</span>
+          <span id="nav-due-badge" class="badge-due">0</span>
+        </button>
+        <button id="tab-library" type="button" class="nav-tab">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+          <span>教材・進捗</span>
+        </button>
+      </nav>
+
+      <!-- Add PDF -->
+      <div style="flex-shrink:0;">
+        <label for="pdf-file-input" class="btn btn-primary btn-sm" style="cursor:pointer;">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>PDF追加</span>
+        </label>
+        <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="main-container">
+    <!-- ==================== STUDY VIEW ==================== -->
+    <section id="view-study" class="stack">
+      <!-- Active Document Toolbar -->
+      <div class="card doc-toolbar">
+        <div class="doc-toolbar-left">
+          <label for="doc-selector" class="sr-only">教材を選択</label>
+          <select id="doc-selector" class="select-input doc-select"></select>
+          <span id="doc-progress-pill" class="progress-pill">0 / 0 ページ完了</span>
+        </div>
+
+        <div class="doc-toolbar-right">
+          <div class="segmented" role="group" aria-label="ページ学習ステータス">
+            <button id="status-unread" type="button" class="seg-btn">未学習</button>
+            <button id="status-studying" type="button" class="seg-btn">学習中</button>
+            <button id="status-done" type="button" class="seg-btn">完了</button>
+          </div>
+          <button id="btn-download-pdf" type="button" class="btn btn-outline btn-sm" title="現在のPDFをダウンロード">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>PDF保存</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Split Workspace -->
+      <div class="study-grid">
+        <!-- Left: PDF Viewer -->
+        <div class="card viewer-card">
+          <div class="viewer-bar">
+            <div class="viewer-group">
+              <button id="btn-prev-page" type="button" class="btn-icon" title="前のページ (←)" aria-label="前のページ">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <div style="display:flex; align-items:center; gap:5px; font-size:13px; font-weight:600;">
+                <input id="page-num-input" type="number" min="1" value="1" class="page-input" aria-label="ページ番号" />
+                <span style="color:var(--text-soft);">/</span>
+                <span id="page-count-label">1</span>
+              </div>
+              <button id="btn-next-page" type="button" class="btn-icon" title="次のページ (→)" aria-label="次のページ">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </div>
+
+            <div class="viewer-group">
+              <button id="btn-zoom-out" type="button" class="btn-icon" title="縮小" aria-label="縮小">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              </button>
+              <span id="zoom-label" class="zoom-label">100%</span>
+              <button id="btn-zoom-in" type="button" class="btn-icon" title="拡大" aria-label="拡大">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              </button>
+              <button id="btn-toggle-extract" type="button" class="btn btn-outline btn-sm">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+                <span>テキスト抽出</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Dropzone + Canvas / Native Offline PDF Viewer -->
+          <div id="pdf-drop-zone" class="drop-zone">
+            <div id="pdf-loading-indicator" class="hidden" style="position:absolute;inset:0;background:rgba(255,255,255,0.75);z-index:10;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#334155;">読み込み中...</div>
+            <div id="pdf-reupload-banner" class="reupload-banner hidden">
+              <span>このPDFの本体データが見つかりませんでした。端末から同じPDFを再選択してください。</span>
+              <label for="pdf-file-input" class="btn btn-primary btn-sm" style="cursor:pointer;">再読み込み</label>
+            </div>
+
+            <!-- Canvas (for built-in sample textbook & placeholder) -->
+            <canvas id="pdf-canvas"></canvas>
+
+            <!-- Native Offline PDF Frame (for user-loaded PDFs without CDN) -->
+            <div id="native-pdf-wrap" class="native-pdf-wrap hidden">
+              <div class="native-pdf-bar">
+                <span id="native-pdf-status">端末内蔵ビューアでオフライン表示中</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button id="btn-open-pdf-tab" type="button" class="btn btn-soft btn-sm">別タブ / 端末ビューアで開く</button>
+                </div>
+              </div>
+              <iframe id="native-pdf-frame" class="native-pdf-frame" title="PDFビューア"></iframe>
+            </div>
+
+            <p class="drop-hint">PDFファイルをここにドラッグ＆ドロップ、または右上の「PDF追加」からオフライン読み込み</p>
+          </div>
+
+          <!-- Extracted Text Drawer -->
+          <div id="extract-panel" class="extract-panel hidden">
+            <div class="extract-header">
+              <span class="extract-title">抽出テキスト（タップで答え欄に引用 / Shift+クリックで問題欄）</span>
+              <button id="btn-close-extract" type="button" class="btn-icon" style="width:26px; height:26px;" aria-label="閉じる">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            <div id="extracted-snippets" class="snippet-list"></div>
+          </div>
+        </div>
+
+        <!-- Right: Study Notes & Flashcard Creator -->
+        <div class="stack">
+          <!-- Create Review Card -->
+          <div class="card card-pad">
+            <div class="section-head">
+              <h2 class="section-title">
+                <svg class="icon" style="color:var(--primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                <span>復習カードを作成</span>
+              </h2>
+              <span id="card-page-badge" class="pill-muted">P.1 に紐付け</span>
+            </div>
+
+            <form id="card-form" class="form-stack">
+              <div>
+                <label for="card-front-input" class="field-label">問題・キーワード（表面）</label>
+                <textarea id="card-front-input" rows="2" required placeholder="例：エビングハウスの忘却曲線が示す復習のベストタイミングは？" class="textarea-input"></textarea>
+              </div>
+              <div>
+                <label for="card-back-input" class="field-label">答え・ポイント（裏面）</label>
+                <textarea id="card-back-input" rows="3" required placeholder="例：翌日・3日後・7日後など、忘れかける直前に間隔を空けて思い出す。" class="textarea-input"></textarea>
+              </div>
+              <div class="form-row">
+                <select id="card-tag-input" class="select-input" style="width:auto; background:var(--bg);">
+                  <option value="重要">タグ: 重要</option>
+                  <option value="用語">タグ: 用語</option>
+                  <option value="公式・法則">タグ: 公式・法則</option>
+                  <option value="苦手">タグ: 苦手</option>
+                </select>
+                <button type="submit" class="btn btn-primary" style="flex:1;">復習デッキに追加</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Page Note -->
+          <div class="card card-pad">
+            <div class="section-head">
+              <h2 class="section-title">
+                <svg class="icon" style="color:var(--emerald);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                <span id="page-note-title">P.1 の学習メモ</span>
+              </h2>
+              <span id="note-saved-status" style="font-size:11px; color:var(--text-soft);">自動保存</span>
+            </div>
+            <textarea id="page-note-input" rows="3" placeholder="このページの要約や疑問点をメモ..." class="textarea-input"></textarea>
+          </div>
+
+          <!-- Cards Linked to This Page -->
+          <div class="card card-pad">
+            <div class="section-head">
+              <h2 class="section-title">
+                <svg class="icon" style="color:var(--amber);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                <span>このページのカード</span>
+              </h2>
+              <span id="page-cards-count" style="font-size:12px; font-weight:700; color:var(--text-muted);">0枚</span>
+            </div>
+            <div id="page-cards-list" class="mini-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== REVIEW VIEW ==================== -->
+    <section id="view-review" class="stack hidden">
+      <div class="card review-bar">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <div class="segmented">
+            <button id="filter-due" type="button" class="seg-btn">今日の復習</button>
+            <button id="filter-weak" type="button" class="seg-btn">苦手・未定着</button>
+            <button id="filter-all" type="button" class="seg-btn">全カード演習</button>
+          </div>
+          <select id="review-doc-filter" class="select-input" style="width:auto; max-width:240px; background:var(--bg);">
+            <option value="all">すべてのPDF教材</option>
+          </select>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; font-size:12px; font-weight:600; color:var(--text-muted);">
+          <span>残り: <strong id="review-remaining-count" style="color:var(--primary);">0</strong>枚</span>
+          <span>今日の復習済み: <strong id="review-today-done" style="color:var(--emerald);">0</strong>回</span>
+        </div>
+      </div>
+
+      <div id="review-stage" class="review-stage">
+        <div id="review-card-box" class="card review-card">
+          <div class="review-card-head">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <span id="rv-tag" class="tag-chip" style="font-size:11px; padding:3px 10px;">重要</span>
+              <span id="rv-source" style="font-size:12px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">教材名 • P.1</span>
+            </div>
+            <button id="btn-jump-to-pdf" type="button" class="btn btn-soft btn-sm">元のPDFページを開く</button>
+          </div>
+
+          <div class="review-card-body">
+            <div>
+              <p class="review-label">QUESTION</p>
+              <p id="rv-front" class="review-question"></p>
+            </div>
+            <div id="rv-answer-area" class="review-answer-box hidden">
+              <p class="review-label ans">ANSWER</p>
+              <p id="rv-back" class="review-answer"></p>
+            </div>
+          </div>
+
+          <div class="review-card-foot">
+            <div id="rv-reveal-wrap">
+              <button id="btn-reveal-answer" type="button" class="btn btn-primary btn-full" style="padding:12px;">
+                <span>答えを表示する</span> <kbd style="padding:2px 6px;font-size:10px;border-radius:5px;background:rgba(255,255,255,0.22);">Space</kbd>
+              </button>
+            </div>
+
+            <div id="rv-rating-wrap" class="hidden">
+              <p style="text-align:center; font-size:12px; color:var(--text-muted); margin:0;">定着度を選ぶと忘却曲線に沿って次回の復習日を自動設定します</p>
+              <div class="rate-grid">
+                <button type="button" data-quality="1" class="rate-btn rate-1">
+                  <span class="rate-title">もう一度 (1)</span>
+                  <span class="rate-sub">すぐ再出題</span>
+                </button>
+                <button type="button" data-quality="2" class="rate-btn rate-2">
+                  <span class="rate-title">難しい (2)</span>
+                  <span id="hint-q2" class="rate-sub">1日後</span>
+                </button>
+                <button type="button" data-quality="3" class="rate-btn rate-3">
+                  <span class="rate-title">普通 (3)</span>
+                  <span id="hint-q3" class="rate-sub">3日後</span>
+                </button>
+                <button type="button" data-quality="4" class="rate-btn rate-4">
+                  <span class="rate-title">簡単 (4)</span>
+                  <span id="hint-q4" class="rate-sub">7日後</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="review-empty-box" class="card review-empty hidden">
+          <div class="trophy-circle">
+            <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+          </div>
+          <h3 style="margin:0 0 6px; font-size:18px;">この条件の復習は完了しました！</h3>
+          <p style="margin:0 0 18px; font-size:13px; color:var(--text-muted);">新規学習で新しいページを読み進めたり、全カード演習で総復習ができます。</p>
+          <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:8px;">
+            <button id="btn-go-study" type="button" class="btn btn-primary">新規学習に戻る</button>
+            <button id="btn-practice-all" type="button" class="btn btn-outline">全カードをランダム演習</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LIBRARY & PROGRESS VIEW ==================== -->
+    <section id="view-library" class="stack hidden">
+      <!-- Offline Usage Guide -->
+      <div class="offline-guide">
+        <strong>スマホでオフライン利用する方法：</strong>
+        このHTMLファイル（<code>pdf_study_app.html</code>）をスマホの「ファイル」アプリ（iPhone）や「ダウンロード」フォルダ（Android）に保存してブラウザで開けば、<strong>機内モードや電波のない場所でも完全オフライン</strong>で使えます。読み込んだPDFと学習データは端末内（IndexedDB / localStorage）に保存されます。
+      </div>
+
+      <!-- KPI Summary -->
+      <div class="kpi-grid">
+        <div class="card card-pad">
+          <p class="kpi-label">登録PDF教材</p>
+          <p id="stat-docs" class="kpi-val">0冊</p>
+        </div>
+        <div class="card card-pad">
+          <p class="kpi-label">完了ページ合計</p>
+          <p id="stat-pages" class="kpi-val" style="color:var(--primary);">0 / 0</p>
+        </div>
+        <div class="card card-pad">
+          <p class="kpi-label">今日の要復習</p>
+          <p id="stat-due" class="kpi-val" style="color:var(--amber);">0枚</p>
+        </div>
+        <div class="card card-pad">
+          <p class="kpi-label">定着済みカード</p>
+          <p id="stat-mastered" class="kpi-val" style="color:var(--emerald);">0枚</p>
+        </div>
+      </div>
+
+      <div class="lib-grid">
+        <!-- PDF Library -->
+        <div class="card card-pad">
+          <div class="section-head">
+            <h2 class="section-title">PDF教材ライブラリ</h2>
+            <label for="pdf-file-input" class="btn btn-soft btn-sm" style="cursor:pointer;">新しいPDFを読み込む</label>
+          </div>
+          <div id="library-docs-list" class="stack" style="gap:10px;"></div>
+        </div>
+
+        <!-- Export & All Cards -->
+        <div class="stack">
+          <div class="card card-pad">
+            <div class="section-head">
+              <h2 class="section-title">ダウンロード・バックアップ</h2>
+            </div>
+            <p style="font-size:12px; color:var(--text-muted); margin:0 0 12px; line-height:1.55;">
+              復習カードやメモをオフラインのまま端末に保存・復元できます。CSVはAnki等にも取り込めます。
+            </p>
+            <div class="form-stack" style="gap:8px;">
+              <button id="btn-export-csv" type="button" class="btn btn-outline btn-full btn-sm">復習カードをCSVでダウンロード</button>
+              <button id="btn-export-md" type="button" class="btn btn-outline btn-full btn-sm">学習まとめノート(.md)をダウンロード</button>
+              <button id="btn-export-json" type="button" class="btn btn-outline btn-full btn-sm">学習データをJSONバックアップ</button>
+              <label for="json-import-input" class="btn btn-soft btn-full btn-sm" style="cursor:pointer;">JSONバックアップから復元</label>
+              <input id="json-import-input" type="file" accept="application/json,.json" class="hidden" />
+            </div>
+          </div>
+
+          <div class="card card-pad">
+            <div class="section-head">
+              <h2 class="section-title">登録済みカード管理</h2>
+              <span id="all-cards-count" style="font-size:12px; font-weight:700; color:var(--text-muted);">0枚</span>
+            </div>
+            <input id="cards-search-input" type="search" placeholder="問題や答えを検索..." class="text-input" style="margin-bottom:10px;" />
+            <div id="all-cards-list" class="mini-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="スマホ用ナビゲーション">
+    <button id="m-tab-study" type="button" class="mobile-tab">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>新規学習</span>
+    </button>
+    <button id="m-tab-review" type="button" class="mobile-tab">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>復習</span>
+      <span id="m-due-badge" class="mobile-badge badge-due">0</span>
+    </button>
+    <button id="m-tab-library" type="button" class="mobile-tab">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+      <span>教材・進捗</span>
+    </button>
+  </nav>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 id="confirm-title" style="margin:0 0 8px; font-size:16px;">確認</h3>
+      <p id="confirm-message" style="margin:0 0 18px; font-size:13px; color:var(--text-muted); line-height:1.6;"></p>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button id="confirm-cancel" type="button" class="btn btn-outline btn-sm">キャンセル</button>
+        <button id="confirm-ok" type="button" class="btn btn-danger btn-sm">削除する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-wrap"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const STORAGE_KEY = 'studypdf_offline_v2';
+      const IDB_NAME = 'StudyPdfOfflineDB';
+      const IDB_STORE = 'pdfs';
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const SAMPLE_DOC_ID = 'sample-learning-science';
+
+      const SAMPLE_PAGES = [
+        {
+          title: '第1章：記憶の仕組みと忘却曲線',
+          subtitle: 'StudyPDF 内蔵サンプル教材（1 / 4）',
+          accent: '#4f46e5',
+          sections: [
+            {
+              heading: '1. エビングハウスの忘却曲線',
+              body: '人は新しい情報を学んだ直後から急速に忘れ始めます。復習を全く行わない場合、1日後には多くを思い出しにくくなりますが、適切な間隔で思い出すことで記憶の減衰スピードは劇的に緩やかになります。'
+            },
+            {
+              heading: '2. 間隔反復（Spaced Repetition）',
+              body: '同じ時間を勉強するなら、1日にまとめて詰め込むよりも「翌日 → 3日後 → 7日後 → 14日後」と間隔を広げながら復習する方が長期記憶に定着しやすいことが分かっています。'
+            }
+          ],
+          keyTerm: 'ポイント：忘れかける直前に思い出すほど、記憶の神経回路は強化される。',
+          snippets: [
+            '間隔反復（Spaced Repetition）は忘れかける直前に復習する学習法',
+            '1日に詰め込むより翌日・3日後・7日後と間隔を空ける方が定着する',
+            'エビングハウスの忘却曲線：復習しないと学習直後から急速に忘却が進む'
+          ]
+        },
+        {
+          title: '第2章：アクティブリコールの威力',
+          subtitle: 'StudyPDF 内蔵サンプル教材（2 / 4）',
+          accent: '#059669',
+          sections: [
+            {
+              heading: '1. 読み返しより「思い出す練習」',
+              body: 'PDFや教科書を何度も眺めたりマーカーを引くだけの受動的な学習は「分かった気」になりやすいのが弱点です。ページを閉じて自分の言葉で答えを思い出す（アクティブリコール）ことで記憶が定着します。'
+            },
+            {
+              heading: '2. 最小単位のフラッシュカード',
+              body: '1枚のカードに情報を詰め込みすぎず「1問1答」のシンプルな形にすると、復習のハードルが下がり毎日続けやすくなります。'
+            }
+          ],
+          keyTerm: 'ポイント：新規ページを読んだら、その場で1〜2枚だけカードを作るのがコツ。',
+          snippets: [
+            'アクティブリコール：資料を見ずに自分の頭から情報を引き出す学習法',
+            '1問1答のシンプルなカードにすると復習の継続率が上がる',
+            '読み返しやマーカー引きだけの受動学習は定着率が低い'
+          ]
+        },
+        {
+          title: '第3章：新規学習と復習の黄金バランス',
+          subtitle: 'StudyPDF 内蔵サンプル教材（3 / 4）',
+          accent: '#d97706',
+          sections: [
+            {
+              heading: '1. 復習ファーストの原則',
+              body: '毎日の学習では、まず「今日の復習」タブに溜まった期限到来カードを片付けてから新規ページに進むのがおすすめです。復習を後回しにすると未消化カードが雪だるま式に増えてしまいます。'
+            },
+            {
+              heading: '2. ページ単位のステータス管理',
+              body: 'PDFの各ページを「未学習 → 学習中 → 完了」と管理することで、進捗が可視化されモチベーションを維持しやすくなります。'
+            }
+          ],
+          keyTerm: 'ポイント：1日「復習10分 ＋ 新規2ページ」でも1ヶ月で60ページ定着する。',
+          snippets: [
+            '復習ファースト：新規ページに進む前に今日の期限到来カードを消化する',
+            'ページを「未学習・学習中・完了」で管理して進捗を可視化する'
+          ]
+        },
+        {
+          title: '第4章：オフラインでのスマホ活用法',
+          subtitle: 'StudyPDF 内蔵サンプル教材（4 / 4）',
+          accent: '#0284c7',
+          sections: [
+            {
+              heading: '1. 完全オフラインで動作',
+              body: 'このアプリは外部サーバーやCDNを一切使わない単一HTMLファイルです。スマホの「ファイル」アプリや端末内に保存すれば、飛行機・地下鉄・圏外でもそのまま勉強できます。'
+            },
+            {
+              heading: '2. 端末内への自動保存',
+              body: '読み込んだPDF本体はブラウザ内のIndexedDBに自動保存されるため、オフラインのまま再度開いても続きから学習・復習できます。'
+            }
+          ],
+          keyTerm: 'さあ、手元のPDFを読み込んでオフライン学習を始めましょう！',
+          snippets: [
+            '外部CDNを使わない単一HTMLファイルなので圏外・機内モードでも動作する',
+            '読み込んだPDFは端末内のIndexedDBに保存され、次回も続きから開ける'
+          ]
+        }
+      ];
+
+      // Runtime cache for offline PDF blobs & object URLs
+      const runtimePdfBlobs = new Map(); // docId -> Uint8Array
+      const runtimePdfUrls = new Map();  // docId -> objectURL
+      let currentFrameDocId = null;
+      let currentFramePage = null;
+
+      let state = {
+        activeTab: 'study',
+        activeDocId: SAMPLE_DOC_ID,
+        zoom: 1.0,
+        reviewFilter: 'due',
+        reviewDocFilter: 'all',
+        todayReviewCount: 0,
+        lastReviewDate: new Date().toISOString().slice(0, 10),
+        docs: [],
+        cards: []
+      };
+
+      let reviewQueue = [];
+      let currentReviewCard = null;
+      let answerRevealed = false;
+      let pendingConfirmCallback = null;
+
+      const $ = (id) => document.getElementById(id);
+
+      function uid(prefix = 'id') {
+        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      }
+
+      function todayStr() {
+        return new Date().toISOString().slice(0, 10);
+      }
+
+      function showToast(message, type = 'info') {
+        const container = $('toast-container');
+        const bgMap = {
+          info: '#0f172a',
+          success: '#059669',
+          warning: '#d97706',
+          error: '#e11d48'
+        };
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.style.background = bgMap[type] || bgMap.info;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2600);
+      }
+
+      function openConfirm(title, message, onConfirm) {
+        $('confirm-title').textContent = title;
+        $('confirm-message').textContent = message;
+        pendingConfirmCallback = onConfirm;
+        $('confirm-modal').classList.remove('hidden');
+      }
+
+      function closeConfirm() {
+        $('confirm-modal').classList.add('hidden');
+        pendingConfirmCallback = null;
+      }
+
+      // ==================== INDEXEDDB (OFFLINE PDF STORAGE) ====================
+      function openPdfDb() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+          try {
+            const req = indexedDB.open(IDB_NAME, 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(IDB_STORE)) {
+                db.createObjectStore(IDB_STORE);
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      async function savePdfBytesToIdb(docId, uint8Array) {
+        try {
+          const db = await openPdfDb();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(uint8Array, docId);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+          db.close();
+        } catch (err) {
+          // Graceful fallback to in-memory only
+        }
+      }
+
+      async function loadPdfBytesFromIdb(docId) {
+        try {
+          const db = await openPdfDb();
+          const data = await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(docId);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+          });
+          db.close();
+          return data ? new Uint8Array(data) : null;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      async function deletePdfBytesFromIdb(docId) {
+        try {
+          const db = await openPdfDb();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).delete(docId);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+          db.close();
+        } catch (err) {
+          // Ignore
+        }
+      }
+
+      // ==================== PURE-JS OFFLINE PDF HELPERS ====================
+      function detectPdfPageCount(bytes) {
+        try {
+          const decoder = new TextDecoder('latin1');
+          const text = decoder.decode(bytes);
+          const countMatches = [...text.matchAll(/\/Type\s*\/Pages[\s\S]{0,200}?\/Count\s+(\d+)/g)];
+          if (countMatches.length > 0) {
+            const maxCount = Math.max(...countMatches.map((m) => parseInt(m[1], 10) || 1));
+            if (maxCount > 0 && maxCount < 10000) return maxCount;
+          }
+          const pageMatches = text.match(/\/Type\s*\/Page\b(?!s)/g);
+          if (pageMatches && pageMatches.length > 0) return pageMatches.length;
+        } catch (err) {
+          // Fallback below
+        }
+        return 1;
+      }
+
+      function extractOfflinePdfSnippets(bytes) {
+        try {
+          const decoder = new TextDecoder('latin1');
+          const raw = decoder.decode(bytes);
+          const found = [];
+          const regex = /\(([^()\\]{5,120})\)\s*Tj/g;
+          let m;
+          while ((m = regex.exec(raw)) !== null && found.length < 15) {
+            const cleaned = m[1].replace(/[^\x20-\x7E]/g, '').trim();
+            if (cleaned.length >= 5 && !found.includes(cleaned)) {
+              found.push(cleaned);
+            }
+          }
+          return found;
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function getOrCreatePdfUrl(docId) {
+        if (runtimePdfUrls.has(docId)) return runtimePdfUrls.get(docId);
+        const bytes = runtimePdfBlobs.get(docId);
+        if (!bytes) return null;
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        runtimePdfUrls.set(docId, url);
+        return url;
+      }
+
+      // ==================== STATE PERSISTENCE ====================
+      function createDefaultState() {
+        const now = Date.now();
+        return {
+          activeTab: 'study',
+          activeDocId: SAMPLE_DOC_ID,
+          zoom: 1.0,
+          reviewFilter: 'due',
+          reviewDocFilter: 'all',
+          todayReviewCount: 0,
+          lastReviewDate: todayStr(),
+          docs: [
+            {
+              id: SAMPLE_DOC_ID,
+              name: 'サンプル教材：効率的な学習法と記憶の科学.pdf',
+              isSample: true,
+              numPages: SAMPLE_PAGES.length,
+              currentPage: 1,
+              pageStatuses: { 1: 'studying' },
+              pageNotes: {
+                1: '忘れかける直前に復習するのがポイント。翌日・3日後・7日後のサイクルを意識する。'
+              },
+              addedAt: now
+            }
+          ],
+          cards: [
+            {
+              id: 'sample_card_1',
+              docId: SAMPLE_DOC_ID,
+              page: 1,
+              front: '長期記憶に定着しやすい復習スケジュール手法を何と呼ぶか？',
+              back: '間隔反復（Spaced Repetition）。翌日・3日後・7日後など、忘れかける直前に間隔を広げながら復習する。',
+              tag: '用語',
+              interval: 0,
+              ease: 2.5,
+              reps: 0,
+              dueAt: now - 1000,
+              createdAt: now
+            },
+            {
+              id: 'sample_card_2',
+              docId: SAMPLE_DOC_ID,
+              page: 2,
+              front: 'PDFを読み返すだけの学習より定着率が高い「自分の頭から思い出す練習」を何と呼ぶか？',
+              back: 'アクティブリコール（Active Recall）。フラッシュカードで1問1答のテスト形式にすると効果的。',
+              tag: '重要',
+              interval: 0,
+              ease: 2.5,
+              reps: 0,
+              dueAt: now - 1000,
+              createdAt: now
+            },
+            {
+              id: 'sample_card_3',
+              docId: SAMPLE_DOC_ID,
+              page: 3,
+              front: '新規学習と復習を両立するための毎日の順番の原則は？',
+              back: '「復習ファースト」。まず期限が来た復習カードを消化してから新規ページに進むことで、復習の滞留を防ぐ。',
+              tag: '重要',
+              interval: 1,
+              ease: 2.5,
+              reps: 1,
+              dueAt: now - 500,
+              createdAt: now
+            }
+          ]
+        };
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          // Ignore storage quota errors
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            state = createDefaultState();
+            return;
+          }
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.docs) || parsed.docs.length === 0) {
+            state = createDefaultState();
+            return;
+          }
+          state = Object.assign(createDefaultState(), parsed);
+          if (state.lastReviewDate !== todayStr()) {
+            state.todayReviewCount = 0;
+            state.lastReviewDate = todayStr();
+          }
+          if (!state.docs.some((d) => d.id === state.activeDocId)) {
+            state.activeDocId = state.docs[0].id;
+          }
+        } catch (err) {
+          state = createDefaultState();
+        }
+      }
+
+      function getActiveDoc() {
+        return state.docs.find((d) => d.id === state.activeDocId) || state.docs[0];
+      }
+
+      function getDueCards(docFilter = 'all') {
+        const now = Date.now();
+        return state.cards.filter((c) => {
+          if (docFilter !== 'all' && c.docId !== docFilter) return false;
+          return c.dueAt <= now;
+        });
+      }
+
+      function getFilteredReviewCards() {
+        const now = Date.now();
+        return state.cards.filter((c) => {
+          if (state.reviewDocFilter !== 'all' && c.docId !== state.reviewDocFilter) return false;
+          if (state.reviewFilter === 'due') return c.dueAt <= now;
+          if (state.reviewFilter === 'weak') return c.reps === 0 || c.interval <= 1 || c.tag === '苦手';
+          return true;
+        });
+      }
+
+      // ==================== SAMPLE CANVAS & OFFLINE PDF VIEWER ====================
+      function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+        const chars = Array.from(text);
+        let line = '';
+        let currY = y;
+        for (let i = 0; i < chars.length; i++) {
+          const testLine = line + chars[i];
+          if (ctx.measureText(testLine).width > maxWidth && line.length > 0) {
+            ctx.fillText(line, x, currY);
+            line = chars[i];
+            currY += lineHeight;
+          } else {
+            line = testLine;
+          }
+        }
+        if (line) {
+          ctx.fillText(line, x, currY);
+          currY += lineHeight;
+        }
+        return currY;
+      }
+
+      function drawRoundedRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function renderSamplePageOnCanvas(pageNum) {
+        const canvas = $('pdf-canvas');
+        const ctx = canvas.getContext('2d');
+        const page = SAMPLE_PAGES[Math.max(0, Math.min(SAMPLE_PAGES.length - 1, pageNum - 1))];
+        const baseW = 680;
+        const baseH = 900;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const scale = state.zoom;
+
+        canvas.width = Math.round(baseW * scale * dpr);
+        canvas.height = Math.round(baseH * scale * dpr);
+        canvas.style.width = `${Math.round(baseW * scale)}px`;
+        canvas.style.height = `${Math.round(baseH * scale)}px`;
+
+        ctx.save();
+        ctx.scale(scale * dpr, scale * dpr);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, baseW, baseH);
+
+        ctx.fillStyle = page.accent;
+        ctx.fillRect(0, 0, baseW, 12);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 13px system-ui, -apple-system, sans-serif';
+        ctx.fillText(page.subtitle, 52, 56);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 26px system-ui, -apple-system, sans-serif';
+        let y = wrapCanvasText(ctx, page.title, 52, 98, baseW - 104, 36);
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(52, y + 10);
+        ctx.lineTo(baseW - 52, y + 10);
+        ctx.stroke();
+        y += 46;
+
+        page.sections.forEach((sec) => {
+          ctx.fillStyle = page.accent;
+          ctx.font = '700 17px system-ui, -apple-system, sans-serif';
+          y = wrapCanvasText(ctx, sec.heading, 52, y, baseW - 104, 26);
+          y += 8;
+
+          ctx.fillStyle = '#334155';
+          ctx.font = '400 15px system-ui, -apple-system, sans-serif';
+          y = wrapCanvasText(ctx, sec.body, 52, y, baseW - 104, 27);
+          y += 32;
+        });
+
+        const boxY = Math.max(y + 10, 610);
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = page.accent;
+        ctx.lineWidth = 2;
+        drawRoundedRect(ctx, 52, boxY, baseW - 104, 110, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = page.accent;
+        ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+        ctx.fillText('KEY TAKEAWAY', 72, boxY + 32);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+        wrapCanvasText(ctx, page.keyTerm, 72, boxY + 60, baseW - 144, 24);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '500 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`- ${pageNum} / ${SAMPLE_PAGES.length} -`, baseW / 2, baseH - 36);
+        ctx.restore();
+      }
+
+      async function renderCurrentPdfPage() {
+        const doc = getActiveDoc();
+        if (!doc) return;
+
+        const banner = $('pdf-reupload-banner');
+        const canvas = $('pdf-canvas');
+        const nativeWrap = $('native-pdf-wrap');
+        const nativeFrame = $('native-pdf-frame');
+
+        $('page-num-input').value = doc.currentPage;
+        $('page-num-input').max = doc.numPages;
+        $('page-count-label').textContent = doc.numPages;
+        $('zoom-label').textContent = `${Math.round(state.zoom * 100)}%`;
+        $('btn-prev-page').disabled = doc.currentPage <= 1;
+        $('btn-next-page').disabled = doc.currentPage >= doc.numPages;
+
+        if (doc.isSample) {
+          banner.classList.add('hidden');
+          nativeWrap.classList.add('hidden');
+          canvas.classList.remove('hidden');
+          renderSamplePageOnCanvas(doc.currentPage);
+          if (!$('extract-panel').classList.contains('hidden')) {
+            renderExtractedSnippets();
+          }
+          return;
+        }
+
+        // Try runtime cache, then IndexedDB
+        if (!runtimePdfBlobs.has(doc.id)) {
+          const restored = await loadPdfBytesFromIdb(doc.id);
+          if (restored) {
+            runtimePdfBlobs.set(doc.id, restored);
+          }
+        }
+
+        const pdfUrl = getOrCreatePdfUrl(doc.id);
+        if (!pdfUrl) {
+          banner.classList.remove('hidden');
+          nativeWrap.classList.add('hidden');
+          canvas.classList.remove('hidden');
+          const ctx = canvas.getContext('2d');
+          canvas.width = 560;
+          canvas.height = 300;
+          canvas.style.width = '100%';
+          canvas.style.height = 'auto';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, 560, 300);
+          ctx.fillStyle = '#475569';
+          ctx.font = '600 16px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(doc.name, 280, 135);
+          ctx.font = '400 13px system-ui, sans-serif';
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText('端末からPDFファイルを再選択して表示してください', 280, 168);
+          return;
+        }
+
+        banner.classList.add('hidden');
+        canvas.classList.add('hidden');
+        nativeWrap.classList.remove('hidden');
+        $('native-pdf-status').textContent = `オフライン表示中（P.${doc.currentPage} / 全${doc.numPages}ページ）`;
+        nativeFrame.style.height = `${Math.round(54 * state.zoom)}vh`;
+
+        if (currentFrameDocId !== doc.id || currentFramePage !== doc.currentPage) {
+          currentFrameDocId = doc.id;
+          currentFramePage = doc.currentPage;
+          nativeFrame.src = `${pdfUrl}#page=${doc.currentPage}`;
+        }
+
+        if (!$('extract-panel').classList.contains('hidden')) {
+          renderExtractedSnippets();
+        }
+      }
+
+      function renderExtractedSnippets() {
+        const doc = getActiveDoc();
+        const container = $('extracted-snippets');
+        container.innerHTML = '';
+
+        let snippets = [];
+        if (doc.isSample) {
+          const page = SAMPLE_PAGES[doc.currentPage - 1];
+          snippets = page ? page.snippets : [];
+        } else {
+          const bytes = runtimePdfBlobs.get(doc.id);
+          if (bytes) {
+            snippets = extractOfflinePdfSnippets(bytes);
+          }
+        }
+
+        if (snippets.length === 0) {
+          container.innerHTML =
+            '<p style="font-size:12px; color:var(--text-muted); margin:0;">オフライン簡易抽出で読み取れる平文テキストがありません（圧縮済み・画像PDFの場合）。PDFビューア上で直接コピーして右のフォームに貼り付けてください。</p>';
+          return;
+        }
+
+        snippets.forEach((text) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'snippet-btn';
+          btn.textContent = text;
+          btn.title = 'タップで答え欄に引用（Shift+クリックで問題欄）';
+          btn.addEventListener('click', (e) => {
+            const target = e.shiftKey ? $('card-front-input') : $('card-back-input');
+            target.value = target.value ? `${target.value}\n${text}` : text;
+            target.focus();
+            showToast(e.shiftKey ? '問題欄に引用しました' : '答え欄に引用しました', 'info');
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      async function handlePdfFile(file) {
+        if (!file) return;
+        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+          showToast('PDFファイル（.pdf）を選択してください', 'warning');
+          return;
+        }
+
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          const detectedPages = detectPdfPageCount(bytes);
+
+          let existing = state.docs.find((d) => !d.isSample && d.name === file.name);
+          if (existing) {
+            existing.numPages = Math.max(existing.numPages || 1, detectedPages);
+            if (existing.currentPage > existing.numPages) existing.currentPage = 1;
+            if (runtimePdfUrls.has(existing.id)) {
+              URL.revokeObjectURL(runtimePdfUrls.get(existing.id));
+              runtimePdfUrls.delete(existing.id);
+            }
+            runtimePdfBlobs.set(existing.id, bytes);
+            await savePdfBytesToIdb(existing.id, bytes);
+            state.activeDocId = existing.id;
+            currentFrameDocId = null;
+            showToast(`「${file.name}」を再読み込みしました（全${existing.numPages}ページ）`, 'success');
+          } else {
+            const newDoc = {
+              id: uid('pdf'),
+              name: file.name,
+              isSample: false,
+              numPages: detectedPages,
+              currentPage: 1,
+              pageStatuses: { 1: 'studying' },
+              pageNotes: {},
+              addedAt: Date.now()
+            };
+            state.docs.unshift(newDoc);
+            runtimePdfBlobs.set(newDoc.id, bytes);
+            await savePdfBytesToIdb(newDoc.id, bytes);
+            state.activeDocId = newDoc.id;
+            currentFrameDocId = null;
+            showToast(`「${file.name}」を端末に保存して読み込みました（全${detectedPages}ページ）`, 'success');
+          }
+
+          state.activeTab = 'study';
+          saveState();
+          renderAll();
+        } catch (err) {
+          showToast('PDFの読み込みに失敗しました', 'error');
+        }
+      }
+
+      function buildSamplePdfBlob() {
+        const lines = [
+          'StudyPDF Offline Sample Material',
+          '1. Spaced Repetition: Review right before forgetting (Day 1, 3, 7, 14).',
+          '2. Active Recall: Test yourself with Q&A flashcards instead of passive rereading.',
+          '3. Review First: Clear due cards daily before starting new PDF pages.',
+          '4. Offline Ready: Works anywhere on your smartphone without internet.'
+        ];
+        const streamContent =
+          'BT /F1 13 Tf 50 750 Td ' +
+          lines.map((l, idx) => (idx === 0 ? `(${l}) Tj` : `0 -28 Td (${l}) Tj`)).join(' ') +
+          ' ET';
+        const objs = [
+          '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+          '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+          '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj',
+          `4 0 obj << /Length ${streamContent.length} >> stream\n${streamContent}\nendstream endobj`,
+          '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj'
+        ];
+        let pdf = '%PDF-1.4\n';
+        const offsets = [0];
+        objs.forEach((o) => {
+          offsets.push(pdf.length);
+          pdf += o + '\n';
+        });
+        const xrefStart = pdf.length;
+        pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+        for (let i = 1; i <= objs.length; i++) {
+          pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+        }
+        pdf += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+        return new Blob([pdf], { type: 'application/pdf' });
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // ==================== SPACED REPETITION ====================
+      function computeNextSchedule(card, quality) {
+        let ease = card.ease || 2.5;
+        let reps = card.reps || 0;
+        let interval = card.interval || 0;
+
+        if (quality === 1) {
+          reps = 0;
+          interval = 0;
+          ease = Math.max(1.3, ease - 0.2);
+          return { reps, interval, ease, dueAt: Date.now() + 5 * 60 * 1000, label: '5分後' };
+        }
+
+        if (reps === 0) {
+          interval = quality === 2 ? 1 : quality === 3 ? 3 : 7;
+        } else if (reps === 1) {
+          interval = quality === 2 ? 2 : quality === 3 ? 6 : 10;
+        } else {
+          const mult = quality === 2 ? 1.2 : quality === 3 ? ease : ease * 1.3;
+          interval = Math.max(1, Math.round(interval * mult));
+        }
+
+        reps += 1;
+        ease = Math.max(1.3, ease + (quality === 4 ? 0.15 : quality === 2 ? -0.15 : 0));
+        return {
+          reps,
+          interval,
+          ease,
+          dueAt: Date.now() + interval * DAY_MS,
+          label: `${interval}日後`
+        };
+      }
+
+      function startReviewSession() {
+        reviewQueue = getFilteredReviewCards().sort((a, b) => a.dueAt - b.dueAt);
+        currentReviewCard = reviewQueue[0] || null;
+        answerRevealed = false;
+        renderReviewUI();
+      }
+
+      function rateCurrentCard(quality) {
+        if (!currentReviewCard) return;
+        const next = computeNextSchedule(currentReviewCard, quality);
+        currentReviewCard.reps = next.reps;
+        currentReviewCard.interval = next.interval;
+        currentReviewCard.ease = next.ease;
+        currentReviewCard.dueAt = next.dueAt;
+
+        state.todayReviewCount += 1;
+        state.lastReviewDate = todayStr();
+
+        reviewQueue.shift();
+        if (quality === 1) {
+          reviewQueue.push(currentReviewCard);
+          showToast('このセッションの最後にもう一度出題します', 'warning');
+        } else {
+          showToast(`次回は ${next.label} に復習予定です`, 'success');
+        }
+
+        currentReviewCard = reviewQueue[0] || null;
+        answerRevealed = false;
+        saveState();
+        updateHeaderBadges();
+        renderReviewUI();
+      }
+
+      // ==================== RENDERING UI ====================
+      function updateHeaderBadges() {
+        const dueCount = getDueCards('all').length;
+        const cls = dueCount > 0 ? 'badge-due' : 'badge-clear';
+        $('nav-due-badge').textContent = dueCount;
+        $('nav-due-badge').className = cls;
+        $('m-due-badge').textContent = dueCount;
+        $('m-due-badge').className = `mobile-badge ${cls}`;
+      }
+
+      function renderTabs() {
+        const tabs = [
+          { id: 'study', dBtn: $('tab-study'), mBtn: $('m-tab-study'), view: $('view-study') },
+          { id: 'review', dBtn: $('tab-review'), mBtn: $('m-tab-review'), view: $('view-review') },
+          { id: 'library', dBtn: $('tab-library'), mBtn: $('m-tab-library'), view: $('view-library') }
+        ];
+        tabs.forEach((t) => {
+          const active = state.activeTab === t.id;
+          t.view.classList.toggle('hidden', !active);
+          t.dBtn.classList.toggle('active', active);
+          t.mBtn.classList.toggle('active', active);
+        });
+      }
+
+      function renderStudyUI() {
+        const doc = getActiveDoc();
+        if (!doc) return;
+
+        const sel = $('doc-selector');
+        sel.innerHTML = '';
+        state.docs.forEach((d) => {
+          const opt = document.createElement('option');
+          opt.value = d.id;
+          opt.textContent = d.name;
+          if (d.id === doc.id) opt.selected = true;
+          sel.appendChild(opt);
+        });
+
+        const donePages = Object.values(doc.pageStatuses || {}).filter((s) => s === 'done').length;
+        const pct = doc.numPages > 0 ? Math.round((donePages / doc.numPages) * 100) : 0;
+        $('doc-progress-pill').textContent = `${donePages} / ${doc.numPages} ページ完了 (${pct}%)`;
+
+        const status = (doc.pageStatuses && doc.pageStatuses[doc.currentPage]) || 'unread';
+        $('status-unread').className = `seg-btn ${status === 'unread' ? 'active-default' : ''}`;
+        $('status-studying').className = `seg-btn ${status === 'studying' ? 'active-primary' : ''}`;
+        $('status-done').className = `seg-btn ${status === 'done' ? 'active-emerald' : ''}`;
+
+        $('card-page-badge').textContent = `P.${doc.currentPage} に紐付け`;
+        $('page-note-title').textContent = `P.${doc.currentPage} の学習メモ`;
+        $('page-note-input').value = (doc.pageNotes && doc.pageNotes[doc.currentPage]) || '';
+
+        const pageCards = state.cards.filter((c) => c.docId === doc.id && c.page === doc.currentPage);
+        $('page-cards-count').textContent = `${pageCards.length}枚`;
+        const list = $('page-cards-list');
+        list.innerHTML = '';
+
+        if (pageCards.length === 0) {
+          list.innerHTML = '<p class="empty-note">このページの復習カードはまだありません。上のフォームから追加できます。</p>';
+        } else {
+          pageCards.forEach((card) => {
+            const item = document.createElement('div');
+            item.className = 'mini-card';
+            const isDue = card.dueAt <= Date.now();
+            item.innerHTML = `
+              <div class="mini-card-top">
+                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                  <span class="tag-chip"></span>
+                  <span class="${isDue ? 'status-chip-due' : 'status-chip-ok'}">${isDue ? '要復習' : `次回 ${card.interval}日後`}</span>
+                </div>
+                <button type="button" class="del-card-btn" style="color:var(--text-soft); padding:2px;" title="カードを削除" aria-label="カードを削除">✕</button>
+              </div>
+              <p class="mini-q"></p>
+              <p class="mini-a"></p>
+            `;
+            item.querySelector('.tag-chip').textContent = card.tag;
+            item.querySelector('.mini-q').textContent = `Q. ${card.front}`;
+            item.querySelector('.mini-a').textContent = `A. ${card.back}`;
+            item.querySelector('.del-card-btn').addEventListener('click', () => {
+              openConfirm('カードを削除', 'この復習カードを削除しますか？', () => {
+                state.cards = state.cards.filter((c) => c.id !== card.id);
+                saveState();
+                renderAll();
+                showToast('カードを削除しました', 'info');
+              });
+            });
+            list.appendChild(item);
+          });
+        }
+
+        renderCurrentPdfPage();
+      }
+
+      function renderReviewUI() {
+        $('filter-due').className = `seg-btn ${state.reviewFilter === 'due' ? 'active-default' : ''}`;
+        $('filter-weak').className = `seg-btn ${state.reviewFilter === 'weak' ? 'active-default' : ''}`;
+        $('filter-all').className = `seg-btn ${state.reviewFilter === 'all' ? 'active-default' : ''}`;
+
+        const docSel = $('review-doc-filter');
+        docSel.innerHTML = '<option value="all">すべてのPDF教材</option>';
+        state.docs.forEach((d) => {
+          const opt = document.createElement('option');
+          opt.value = d.id;
+          opt.textContent = d.name;
+          if (state.reviewDocFilter === d.id) opt.selected = true;
+          docSel.appendChild(opt);
+        });
+
+        $('review-remaining-count').textContent = reviewQueue.length;
+        $('review-today-done').textContent = state.todayReviewCount;
+
+        const cardBox = $('review-card-box');
+        const emptyBox = $('review-empty-box');
+
+        if (!currentReviewCard) {
+          cardBox.classList.add('hidden');
+          emptyBox.classList.remove('hidden');
+          return;
+        }
+
+        cardBox.classList.remove('hidden');
+        emptyBox.classList.add('hidden');
+
+        const doc = state.docs.find((d) => d.id === currentReviewCard.docId);
+        $('rv-tag').textContent = currentReviewCard.tag || '重要';
+        $('rv-source').textContent = `${doc ? doc.name : '教材'} • P.${currentReviewCard.page}`;
+        $('rv-front').textContent = currentReviewCard.front;
+        $('rv-back').textContent = currentReviewCard.back;
+
+        $('rv-answer-area').classList.toggle('hidden', !answerRevealed);
+        $('rv-reveal-wrap').classList.toggle('hidden', answerRevealed);
+        $('rv-rating-wrap').classList.toggle('hidden', !answerRevealed);
+
+        $('hint-q2').textContent = computeNextSchedule(currentReviewCard, 2).label;
+        $('hint-q3').textContent = computeNextSchedule(currentReviewCard, 3).label;
+        $('hint-q4').textContent = computeNextSchedule(currentReviewCard, 4).label;
+      }
+
+      function renderLibraryUI() {
+        const totalPages = state.docs.reduce((sum, d) => sum + (d.numPages || 0), 0);
+        const donePages = state.docs.reduce(
+          (sum, d) => sum + Object.values(d.pageStatuses || {}).filter((s) => s === 'done').length,
+          0
+        );
+        const dueCount = getDueCards('all').length;
+        const masteredCount = state.cards.filter((c) => c.interval >= 6).length;
+
+        $('stat-docs').textContent = `${state.docs.length}冊`;
+        $('stat-pages').textContent = `${donePages} / ${totalPages}`;
+        $('stat-due').textContent = `${dueCount}枚`;
+        $('stat-mastered').textContent = `${masteredCount}枚`;
+
+        const docsList = $('library-docs-list');
+        docsList.innerHTML = '';
+        state.docs.forEach((doc) => {
+          const docDone = Object.values(doc.pageStatuses || {}).filter((s) => s === 'done').length;
+          const pct = doc.numPages > 0 ? Math.round((docDone / doc.numPages) * 100) : 0;
+          const docCards = state.cards.filter((c) => c.docId === doc.id);
+          const docDue = docCards.filter((c) => c.dueAt <= Date.now()).length;
+
+          const row = document.createElement('div');
+          row.className = 'doc-item';
+          row.innerHTML = `
+            <div class="doc-item-top">
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="doc-name"></span>
+                  ${doc.isSample ? '<span class="tag-chip">サンプル</span>' : '<span class="status-chip-ok">端末保存</span>'}
+                </div>
+                <p class="doc-meta">全${doc.numPages}ページ • カード${docCards.length}枚（要復習 ${docDue}枚）</p>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <button type="button" class="open-doc-btn btn btn-primary btn-sm">開く</button>
+                ${docDue > 0 ? '<button type="button" class="review-doc-btn btn btn-amber btn-sm">復習</button>' : ''}
+                ${state.docs.length > 1 ? '<button type="button" class="del-doc-btn btn btn-outline btn-sm" title="教材を削除">削除</button>' : ''}
+              </div>
+            </div>
+            <div class="progress-row">
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+              <span style="font-size:12px; font-weight:700; color:var(--text-muted); min-width:36px; text-align:right;">${pct}%</span>
+            </div>
+          `;
+          row.querySelector('.doc-name').textContent = doc.name;
+          row.querySelector('.open-doc-btn').addEventListener('click', () => {
+            state.activeDocId = doc.id;
+            state.activeTab = 'study';
+            saveState();
+            renderAll();
+          });
+          const rvBtn = row.querySelector('.review-doc-btn');
+          if (rvBtn) {
+            rvBtn.addEventListener('click', () => {
+              state.reviewDocFilter = doc.id;
+              state.reviewFilter = 'due';
+              state.activeTab = 'review';
+              saveState();
+              renderAll();
+            });
+          }
+          const delBtn = row.querySelector('.del-doc-btn');
+          if (delBtn) {
+            delBtn.addEventListener('click', () => {
+              openConfirm('教材を削除', `「${doc.name}」と紐づく復習カード（${docCards.length}枚）を削除しますか？`, async () => {
+                state.docs = state.docs.filter((d) => d.id !== doc.id);
+                state.cards = state.cards.filter((c) => c.docId !== doc.id);
+                if (runtimePdfUrls.has(doc.id)) {
+                  URL.revokeObjectURL(runtimePdfUrls.get(doc.id));
+                  runtimePdfUrls.delete(doc.id);
+                }
+                runtimePdfBlobs.delete(doc.id);
+                await deletePdfBytesFromIdb(doc.id);
+                if (state.activeDocId === doc.id) {
+                  state.activeDocId = state.docs[0].id;
+                }
+                saveState();
+                renderAll();
+                showToast('教材を削除しました', 'info');
+              });
+            });
+          }
+          docsList.appendChild(row);
+        });
+
+        renderAllCardsList();
+      }
+
+      function renderAllCardsList() {
+        const q = ($('cards-search-input').value || '').trim().toLowerCase();
+        const filtered = state.cards.filter((c) => {
+          if (!q) return true;
+          return c.front.toLowerCase().includes(q) || c.back.toLowerCase().includes(q) || (c.tag || '').toLowerCase().includes(q);
+        });
+        $('all-cards-count').textContent = `${filtered.length}枚`;
+        const container = $('all-cards-list');
+        container.innerHTML = '';
+
+        if (filtered.length === 0) {
+          container.innerHTML = '<p class="empty-note">該当するカードがありません</p>';
+          return;
+        }
+
+        filtered.forEach((card) => {
+          const doc = state.docs.find((d) => d.id === card.docId);
+          const el = document.createElement('div');
+          el.className = 'mini-card';
+          el.innerHTML = `
+            <div class="mini-card-top">
+              <span class="tag-chip" style="max-width:75%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+              <button type="button" class="jump-card-btn" style="font-size:11px; font-weight:700; color:var(--primary);">P.${card.page}へ</button>
+            </div>
+            <p class="mini-q"></p>
+          `;
+          el.querySelector('.tag-chip').textContent = `${doc ? doc.name : '教材'} [${card.tag}]`;
+          el.querySelector('.mini-q').textContent = card.front;
+          el.querySelector('.jump-card-btn').addEventListener('click', () => {
+            if (doc) {
+              state.activeDocId = doc.id;
+              doc.currentPage = Math.max(1, Math.min(doc.numPages, card.page));
+              state.activeTab = 'study';
+              saveState();
+              renderAll();
+            }
+          });
+          container.appendChild(el);
+        });
+      }
+
+      function renderAll() {
+        updateHeaderBadges();
+        renderTabs();
+        if (state.activeTab === 'study') {
+          renderStudyUI();
+        } else if (state.activeTab === 'review') {
+          startReviewSession();
+        } else {
+          renderLibraryUI();
+        }
+      }
+
+      // ==================== EVENTS ====================
+      function switchTab(tabId) {
+        state.activeTab = tabId;
+        saveState();
+        renderAll();
+      }
+
+      $('tab-study').addEventListener('click', () => switchTab('study'));
+      $('tab-review').addEventListener('click', () => switchTab('review'));
+      $('tab-library').addEventListener('click', () => switchTab('library'));
+      $('m-tab-study').addEventListener('click', () => switchTab('study'));
+      $('m-tab-review').addEventListener('click', () => switchTab('review'));
+      $('m-tab-library').addEventListener('click', () => switchTab('library'));
+
+      $('pdf-file-input').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handlePdfFile(file);
+        e.target.value = '';
+      });
+
+      const dropZone = $('pdf-drop-zone');
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drop-active');
+        });
+      });
+      dropZone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handlePdfFile(file);
+      });
+
+      $('doc-selector').addEventListener('change', (e) => {
+        state.activeDocId = e.target.value;
+        saveState();
+        renderStudyUI();
+      });
+
+      function goToPage(num) {
+        const doc = getActiveDoc();
+        if (!doc) return;
+        const clamped = Math.max(1, Math.min(doc.numPages, Number(num) || 1));
+        doc.currentPage = clamped;
+        saveState();
+        renderStudyUI();
+      }
+
+      $('btn-prev-page').addEventListener('click', () => goToPage(getActiveDoc().currentPage - 1));
+      $('btn-next-page').addEventListener('click', () => goToPage(getActiveDoc().currentPage + 1));
+      $('page-num-input').addEventListener('change', (e) => goToPage(e.target.value));
+
+      $('btn-zoom-in').addEventListener('click', () => {
+        state.zoom = Math.min(2.0, +(state.zoom + 0.15).toFixed(2));
+        renderCurrentPdfPage();
+      });
+      $('btn-zoom-out').addEventListener('click', () => {
+        state.zoom = Math.max(0.6, +(state.zoom - 0.15).toFixed(2));
+        renderCurrentPdfPage();
+      });
+
+      $('btn-open-pdf-tab').addEventListener('click', () => {
+        const doc = getActiveDoc();
+        if (!doc || doc.isSample) return;
+        const url = getOrCreatePdfUrl(doc.id);
+        if (!url) {
+          showToast('PDF本体を再読み込みしてください', 'warning');
+          return;
+        }
+        window.open(`${url}#page=${doc.currentPage}`, '_blank', 'noopener');
+      });
+
+      ['unread', 'studying', 'done'].forEach((statusKey) => {
+        $(`status-${statusKey}`).addEventListener('click', () => {
+          const doc = getActiveDoc();
+          if (!doc) return;
+          if (!doc.pageStatuses) doc.pageStatuses = {};
+          doc.pageStatuses[doc.currentPage] = statusKey;
+          saveState();
+          renderStudyUI();
+          if (statusKey === 'done') {
+            showToast(`P.${doc.currentPage} を学習完了にしました！`, 'success');
+          }
+        });
+      });
+
+      $('btn-download-pdf').addEventListener('click', () => {
+        const doc = getActiveDoc();
+        if (!doc) return;
+        if (doc.isSample) {
+          triggerDownload(buildSamplePdfBlob(), 'StudyPDF_サンプル教材.pdf');
+          showToast('サンプルPDFをダウンロードしました', 'success');
+          return;
+        }
+        const bytes = runtimePdfBlobs.get(doc.id);
+        if (!bytes) {
+          showToast('元のPDFファイルを再読み込みしてから保存してください', 'warning');
+          return;
+        }
+        triggerDownload(new Blob([bytes], { type: 'application/pdf' }), doc.name);
+        showToast(`「${doc.name}」をダウンロードしました`, 'success');
+      });
+
+      $('btn-toggle-extract').addEventListener('click', () => {
+        const panel = $('extract-panel');
+        panel.classList.toggle('hidden');
+        if (!panel.classList.contains('hidden')) {
+          renderExtractedSnippets();
+        }
+      });
+      $('btn-close-extract').addEventListener('click', () => {
+        $('extract-panel').classList.add('hidden');
+      });
+
+      $('card-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const doc = getActiveDoc();
+        const front = $('card-front-input').value.trim();
+        const back = $('card-back-input').value.trim();
+        const tag = $('card-tag-input').value;
+        if (!doc || !front || !back) return;
+
+        state.cards.unshift({
+          id: uid('card'),
+          docId: doc.id,
+          page: doc.currentPage,
+          front,
+          back,
+          tag,
+          interval: 0,
+          ease: 2.5,
+          reps: 0,
+          dueAt: Date.now(),
+          createdAt: Date.now()
+        });
+        $('card-front-input').value = '';
+        $('card-back-input').value = '';
+        saveState();
+        updateHeaderBadges();
+        renderStudyUI();
+        showToast('復習カードを追加しました！', 'success');
+      });
+
+      $('page-note-input').addEventListener('input', (e) => {
+        const doc = getActiveDoc();
+        if (!doc) return;
+        if (!doc.pageNotes) doc.pageNotes = {};
+        doc.pageNotes[doc.currentPage] = e.target.value;
+        saveState();
+        $('note-saved-status').textContent = '保存済み';
+      });
+
+      ['due', 'weak', 'all'].forEach((key) => {
+        $(`filter-${key}`).addEventListener('click', () => {
+          state.reviewFilter = key;
+          saveState();
+          startReviewSession();
+        });
+      });
+      $('review-doc-filter').addEventListener('change', (e) => {
+        state.reviewDocFilter = e.target.value;
+        saveState();
+        startReviewSession();
+      });
+      $('btn-reveal-answer').addEventListener('click', () => {
+        answerRevealed = true;
+        renderReviewUI();
+      });
+      document.querySelectorAll('.rate-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          rateCurrentCard(Number(btn.dataset.quality));
+        });
+      });
+      $('btn-jump-to-pdf').addEventListener('click', () => {
+        if (!currentReviewCard) return;
+        const doc = state.docs.find((d) => d.id === currentReviewCard.docId);
+        if (!doc) return;
+        state.activeDocId = doc.id;
+        doc.currentPage = Math.max(1, Math.min(doc.numPages, currentReviewCard.page));
+        state.activeTab = 'study';
+        saveState();
+        renderAll();
+      });
+      $('btn-go-study').addEventListener('click', () => switchTab('study'));
+      $('btn-practice-all').addEventListener('click', () => {
+        state.reviewFilter = 'all';
+        saveState();
+        startReviewSession();
+      });
+
+      $('cards-search-input').addEventListener('input', renderAllCardsList);
+
+      $('btn-export-csv').addEventListener('click', () => {
+        if (state.cards.length === 0) {
+          showToast('エクスポートするカードがありません', 'warning');
+          return;
+        }
+        const esc = (s) => `"${String(s || '').replace(/"/g, '""')}"`;
+        const rows = [['Front', 'Back', 'Tag', 'SourcePDF', 'Page'].join(',')];
+        state.cards.forEach((c) => {
+          const doc = state.docs.find((d) => d.id === c.docId);
+          rows.push([esc(c.front), esc(c.back), esc(c.tag), esc(doc ? doc.name : ''), c.page].join(','));
+        });
+        triggerDownload(
+          new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8' }),
+          `StudyPDF_cards_${todayStr()}.csv`
+        );
+        showToast('復習カードをCSVでダウンロードしました', 'success');
+      });
+
+      $('btn-export-md').addEventListener('click', () => {
+        let md = `# StudyPDF 学習まとめノート (${todayStr()})\n\n`;
+        state.docs.forEach((doc) => {
+          md += `## ${doc.name}\n\n`;
+          const notePages = Object.keys(doc.pageNotes || {}).sort((a, b) => Number(a) - Number(b));
+          if (notePages.length > 0) {
+            md += `### ページ別メモ\n`;
+            notePages.forEach((p) => {
+              const txt = (doc.pageNotes[p] || '').trim();
+              if (txt) md += `- **P.${p}**: ${txt}\n`;
+            });
+            md += '\n';
+          }
+          const docCards = state.cards.filter((c) => c.docId === doc.id);
+          if (docCards.length > 0) {
+            md += `### 復習カード (${docCards.length}枚)\n`;
+            docCards.forEach((c) => {
+              md += `- **[P.${c.page} / ${c.tag}] Q:** ${c.front}\n  - **A:** ${c.back}\n`;
+            });
+            md += '\n';
+          }
+        });
+        triggerDownload(
+          new Blob([md], { type: 'text/markdown;charset=utf-8' }),
+          `StudyPDF_notes_${todayStr()}.md`
+        );
+        showToast('学習まとめノートをダウンロードしました', 'success');
+      });
+
+      $('btn-export-json').addEventListener('click', () => {
+        triggerDownload(
+          new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }),
+          `StudyPDF_backup_${todayStr()}.json`
+        );
+        showToast('JSONバックアップをダウンロードしました', 'success');
+      });
+
+      $('json-import-input').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          if (!parsed || !Array.isArray(parsed.docs) || !Array.isArray(parsed.cards)) {
+            throw new Error('Invalid format');
+          }
+          state = Object.assign(createDefaultState(), parsed);
+          saveState();
+          renderAll();
+          showToast('バックアップデータを復元しました', 'success');
+        } catch (err) {
+          showToast('JSONファイルの形式が正しくありません', 'error');
+        }
+      });
+
+      $('confirm-cancel').addEventListener('click', closeConfirm);
+      $('confirm-ok').addEventListener('click', () => {
+        const cb = pendingConfirmCallback;
+        closeConfirm();
+        if (cb) cb();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+        if (state.activeTab === 'study') {
+          if (e.key === 'ArrowLeft') goToPage(getActiveDoc().currentPage - 1);
+          if (e.key === 'ArrowRight') goToPage(getActiveDoc().currentPage + 1);
+        } else if (state.activeTab === 'review' && currentReviewCard) {
+          if (e.code === 'Space') {
+            e.preventDefault();
+            if (!answerRevealed) {
+              answerRevealed = true;
+              renderReviewUI();
+            }
+          } else if (answerRevealed && ['1', '2', '3', '4'].includes(e.key)) {
+            rateCurrentCard(Number(e.key));
+          }
+        }
+      });
+
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+      loadState();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
