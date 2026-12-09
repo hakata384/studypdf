@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studypdf-offline-v4';
+const CACHE_NAME = 'studypdf-offline-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
