@@ -584,6 +584,32 @@
 
         <!-- Right: Study Notes & Flashcard Creator -->
         <div class="stack">
+          <!-- Auto-Generate Cards from PDF -->
+          <div class="card card-pad" style="background:linear-gradient(135deg,#eef2ff 0%,#f5f3ff 100%); border-color:#c7d2fe;">
+            <div class="section-head" style="margin-bottom:6px;">
+              <h2 class="section-title" style="color:#312e81;">
+                <svg class="icon" style="color:#4f46e5;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+                <span>PDFから自動でカード作成</span>
+              </h2>
+            </div>
+            <p style="font-size:12px; color:#4338ca; margin:0 0 10px; line-height:1.5;">
+              問題文（問1・問2…）と解答・解説、または重要用語を自動読み取りして復習カードを自動生成します。
+            </p>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <button id="btn-auto-page" type="button" class="btn btn-primary btn-sm">このページから作成</button>
+              <button id="btn-auto-all" type="button" class="btn btn-outline btn-sm" style="background:#fff; color:#3730a3; border-color:#a5b4fc;">全ページ一括作成</button>
+            </div>
+            <div id="auto-gen-progress" class="hidden" style="margin-top:10px;">
+              <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#3730a3; margin-bottom:4px;">
+                <span id="auto-gen-status-text">解析中...</span>
+                <span id="auto-gen-pct">0%</span>
+              </div>
+              <div class="progress-track" style="background:#e0e7ff;">
+                <div id="auto-gen-bar" class="progress-fill" style="width:0%;"></div>
+              </div>
+            </div>
+          </div>
+
           <!-- Create Review Card -->
           <div class="card card-pad">
             <div class="section-head">
@@ -1569,7 +1595,342 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
-      // ==================== SPACED REPETITION ====================
+      // ==================== AUTO FLASHCARD GENERATOR ====================
+      function toHalfWidthDigits(str) {
+        return String(str || '').replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+      }
+
+      async function extractOrderedLinesFromPage(pdfDoc, pageNum) {
+        const page = await pdfDoc.getPage(pageNum);
+        const vp = page.getViewport({ scale: 1.0 });
+        const tc = await page.getTextContent();
+        const items = [];
+        for (const it of tc.items) {
+          const s = (it.str || '').trim();
+          if (!s) continue;
+          const x = it.transform ? it.transform[4] : 0;
+          const y = it.transform ? it.transform[5] : 0;
+          // Skip extreme right/left vertical margin tabs & bottom page numbers
+          if (x > vp.width * 0.91 || y < 22 || y > vp.height - 20) continue;
+          items.push({ str: s, x, y });
+        }
+        // Sort top-to-bottom (higher y first), then left-to-right (smaller x first)
+        items.sort((a, b) => {
+          if (Math.abs(a.y - b.y) > 7) return b.y - a.y;
+          return a.x - b.x;
+        });
+
+        const lines = [];
+        let currentLine = [];
+        let currentY = null;
+        for (const it of items) {
+          if (currentY === null || Math.abs(it.y - currentY) <= 7) {
+            currentLine.push(it);
+            if (currentY === null) currentY = it.y;
+          } else {
+            lines.push(currentLine.map((c) => c.str).join(' '));
+            currentLine = [it];
+            currentY = it.y;
+          }
+        }
+        if (currentLine.length > 0) {
+          lines.push(currentLine.map((c) => c.str).join(' '));
+        }
+        return lines.join('\n');
+      }
+
+      function normalizePdfText(raw) {
+        return toHalfWidthDigits(raw)
+          .replace(/\r/g, '\n')
+          .replace(/[ \t]+/g, ' ')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
+      }
+
+      function detectCategoryTag(text, qNum) {
+        if (/ストラテジ/.test(text)) return 'ストラテジ';
+        if (/マネジメント/.test(text)) return 'マネジメント';
+        if (/テクノロジ/.test(text)) return 'テクノロジ';
+        if (qNum >= 1 && qNum <= 35) return 'ストラテジ';
+        if (qNum >= 36 && qNum <= 55) return 'マネジメント';
+        if (qNum >= 56 && qNum <= 100) return 'テクノロジ';
+        return '自動作成';
+      }
+
+      function parseExamAnswersAndExplanations(pageTexts) {
+        // Map: qNum -> { answer: 'ア'|'イ'|'ウ'|'エ', explanation: string }
+        const map = new Map();
+        for (const { text } of pageTexts) {
+          const norm = normalizePdfText(text);
+          // 1) Compact answer keys like "問1 エ 問2 ア 問3 エ"
+          const keyRe = /問\s*(\d{1,3})\s*[:：]?\s*([アイウエ])/g;
+          let km;
+          while ((km = keyRe.exec(norm)) !== null) {
+            const num = parseInt(km[1], 10);
+            const ans = km[2];
+            if (!map.has(num)) map.set(num, { answer: ans, explanation: '' });
+            else if (!map.get(num).answer) map.get(num).answer = ans;
+          }
+
+          // 2) Detailed explanation blocks starting with "解説" or containing "正解は" / "正解です"
+          if (/解説|正解です|正解は/.test(norm)) {
+            const splitRe = /(?=問\s*\d{1,3}\s+)/g;
+            const blocks = norm.split(splitRe);
+            for (const blk of blocks) {
+              const hm = blk.match(/^問\s*(\d{1,3})\s+([\s\S]+)/);
+              if (!hm) continue;
+              const num = parseInt(hm[1], 10);
+              const body = hm[2].trim();
+              if (!/正解です|正解は|×\s*[アイウエ]|○\s*[アイウエ]/.test(body)) continue;
+
+              const ansMatch = body.match(/正解は\s*([アイウエ])/) || body.match(/[○〇]\s*([アイウエ])/);
+              const ans = ansMatch ? ansMatch[1] : (map.get(num)?.answer || '');
+
+              // Extract the winning explanation sentence or summary
+              let exp = '';
+              const rightLine = body.match(/[○〇]\s*[アイウエ][^\n]*(?:\n(?![×○〇問])[^\n]*){0,3}/);
+              if (rightLine) {
+                exp = rightLine[0].replace(/\s+/g, ' ').trim();
+              } else {
+                exp = body.replace(/\s+/g, ' ').slice(0, 220);
+              }
+              if (exp.length > 260) exp = exp.slice(0, 260) + '…';
+
+              const prev = map.get(num) || { answer: '', explanation: '' };
+              if (ans && !prev.answer) prev.answer = ans;
+              if (exp.length > prev.explanation.length) prev.explanation = exp;
+              map.set(num, prev);
+            }
+          }
+        }
+        return map;
+      }
+
+      function parseQuestionsFromPage(pageNum, rawText, answerMap) {
+        const norm = normalizePdfText(rawText);
+        const cards = [];
+
+        // Skip pure explanation pages so we don't turn explanations into duplicate questions
+        const isExplanationOnly =
+          /(?:^|\n)\s*解説\s*(?:\n|$)/.test(norm) &&
+          !/どれか。|何というか。|幾らか。|変化したか。|組合せはどれか。/.test(norm);
+        if (isExplanationOnly) return cards;
+
+        // Detect numbered questions: 問 1, 問1, Q1, 第1問
+        const qMarkerRe = /(?:^|\n)\s*(?:問|Q|第)\s*(\d{1,3})(?:問)?[\s\.．、:：]+/g;
+        const matches = [];
+        let m;
+        while ((m = qMarkerRe.exec(norm)) !== null) {
+          matches.push({ index: m.index, end: qMarkerRe.lastIndex, num: parseInt(m[1], 10) });
+        }
+
+        if (matches.length > 0) {
+          for (let i = 0; i < matches.length; i++) {
+            const cur = matches[i];
+            const nextIdx = i + 1 < matches.length ? matches[i + 1].index : norm.length;
+            let block = norm.slice(cur.end, nextIdx).trim();
+
+            // Cut off if explanation section starts mid-page
+            const expCut = block.search(/(?:^|\n)\s*解説\s*(?:\n|$)/);
+            if (expCut > 20) block = block.slice(0, expCut).trim();
+
+            // Must look like a real question (long enough and not just an answer key like "問1 エ")
+            if (block.length < 18) continue;
+            if (/^[アイウエ](\s|$)/.test(block)) continue;
+            if (/正解です。|×\s*[アイウエ]/.test(block) && !/どれか|何か|幾らか|組合せ/.test(block)) continue;
+
+            // Format choices nicely on new lines if present
+            const cleanFront = block
+              .replace(/\s+(?=[ア]\s)/g, '\n')
+              .replace(/\s+(?=[イウエ]\s)/g, '\n')
+              .replace(/\n{3,}/g, '\n\n')
+              .trim();
+
+            const front = `【問${cur.num}】${cleanFront.slice(0, 420)}${cleanFront.length > 420 ? '…' : ''}`;
+            const info = answerMap.get(cur.num);
+            let back = '';
+            if (info && (info.answer || info.explanation)) {
+              back = info.answer
+                ? `【正解：${info.answer}】${info.explanation ? '\n' + info.explanation : ''}`
+                : info.explanation;
+            } else {
+              back = `（P.${pageNum} 以降の解説ページを確認して答えを追記できます）`;
+            }
+
+            cards.push({
+              page: pageNum,
+              front,
+              back,
+              tag: detectCategoryTag(norm, cur.num)
+            });
+          }
+          if (cards.length > 0) return cards;
+        }
+
+        // Fallback for general textbooks / slides (no numbered 問N): extract "〇〇とは〜" / "〇〇：〜"
+        const sentences = norm
+          .split(/(?<=[。！？\n])/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 16 && s.length <= 220);
+
+        for (const s of sentences) {
+          if (cards.length >= 4) break;
+          const defMatch = s.match(/^([^\n。、,]{2,24})(?:とは[、,]?\s*|は[、,]\s*)(.{10,})/);
+          if (defMatch) {
+            const term = defMatch[1].replace(/^[・●■◆\d\.\s]+/, '').trim();
+            const desc = defMatch[2].trim();
+            if (term.length >= 2 && term.length <= 22 && desc.length >= 10) {
+              cards.push({
+                page: pageNum,
+                front: `「${term}」とは何か？`,
+                back: `${term}：${desc}`,
+                tag: '用語'
+              });
+              continue;
+            }
+          }
+          const colonMatch = s.match(/^([^\n：:]{2,24})[：:]\s*(.{10,})/);
+          if (colonMatch) {
+            const term = colonMatch[1].replace(/^[・●■◆\d\.\s]+/, '').trim();
+            const desc = colonMatch[2].trim();
+            if (term.length >= 2 && term.length <= 22) {
+              cards.push({
+                page: pageNum,
+                front: `「${term}」のポイントは？`,
+                back: desc,
+                tag: '重要'
+              });
+            }
+          }
+        }
+        return cards;
+      }
+
+      async function runAutoGenerateCards(mode) {
+        const doc = getActiveDoc();
+        if (!doc) return;
+
+        const progBox = $('auto-gen-progress');
+        const progText = $('auto-gen-status-text');
+        const progPct = $('auto-gen-pct');
+        const progBar = $('auto-gen-bar');
+        const btnPage = $('btn-auto-page');
+        const btnAll = $('btn-auto-all');
+
+        btnPage.disabled = true;
+        btnAll.disabled = true;
+        progBox.classList.remove('hidden');
+
+        try {
+          const pageTexts = [];
+          let targetPages = [];
+
+          if (doc.isSample) {
+            const pages = mode === 'all' ? SAMPLE_PAGES.map((_, idx) => idx + 1) : [doc.currentPage];
+            targetPages = pages;
+            pages.forEach((pNum) => {
+              const p = SAMPLE_PAGES[pNum - 1];
+              const combined = p.sections.map((s) => `${s.heading}：${s.body}`).join('\n') + '\n' + p.keyTerm;
+              pageTexts.push({ page: pNum, text: combined });
+            });
+          } else {
+            const pdfDoc = await getOrLoadPdfJsDoc(doc.id);
+            if (!pdfDoc) {
+              showToast('先にPDFファイルを読み込んでください', 'warning');
+              return;
+            }
+            const total = pdfDoc.numPages;
+            let scanPages = [];
+            if (mode === 'all') {
+              for (let p = 1; p <= total; p++) scanPages.push(p);
+              targetPages = scanPages;
+            } else {
+              targetPages = [doc.currentPage];
+              // Also peek at next 1-2 pages to grab matching answers/explanations!
+              scanPages = [doc.currentPage];
+              if (doc.currentPage + 1 <= total) scanPages.push(doc.currentPage + 1);
+              if (doc.currentPage + 2 <= total) scanPages.push(doc.currentPage + 2);
+            }
+
+            for (let i = 0; i < scanPages.length; i++) {
+              const pNum = scanPages[i];
+              const pct = Math.round(((i + 1) / scanPages.length) * 100);
+              progText.textContent = `PDF解析中... (${pNum} / ${total}ページ)`;
+              progPct.textContent = `${pct}%`;
+              progBar.style.width = `${pct}%`;
+
+              const txt = await extractOrderedLinesFromPage(pdfDoc, pNum);
+              pageTexts.push({ page: pNum, text: txt });
+              if (i % 3 === 0) await new Promise((r) => setTimeout(r, 0));
+            }
+          }
+
+          const answerMap = parseExamAnswersAndExplanations(pageTexts);
+          const existingFronts = new Set(
+            state.cards.filter((c) => c.docId === doc.id).map((c) => c.front.slice(0, 40))
+          );
+          const existingQNums = new Set(
+            state.cards
+              .filter((c) => c.docId === doc.id)
+              .map((c) => {
+                const m = c.front.match(/^【問(\d+)】/);
+                return m ? m[1] : null;
+              })
+              .filter(Boolean)
+          );
+
+          let addedCount = 0;
+          const now = Date.now();
+          const newCards = [];
+
+          for (const item of pageTexts) {
+            if (!targetPages.includes(item.page)) continue;
+            const parsed = parseQuestionsFromPage(item.page, item.text, answerMap);
+            for (const c of parsed) {
+              const qm = c.front.match(/^【問(\d+)】/);
+              if (qm && existingQNums.has(qm[1])) continue;
+              const key = c.front.slice(0, 40);
+              if (existingFronts.has(key)) continue;
+
+              if (qm) existingQNums.add(qm[1]);
+              existingFronts.add(key);
+
+              newCards.push({
+                id: uid('card'),
+                docId: doc.id,
+                page: c.page,
+                front: c.front,
+                back: c.back,
+                tag: c.tag,
+                interval: 0,
+                ease: 2.5,
+                reps: 0,
+                dueAt: now,
+                createdAt: now + addedCount
+              });
+              addedCount += 1;
+            }
+          }
+
+          if (addedCount > 0) {
+            state.cards = [...newCards, ...state.cards];
+            saveState();
+            updateHeaderBadges();
+            renderStudyUI();
+            showToast(`${addedCount}枚の復習カードを自動作成しました！`, 'success');
+          } else {
+            showToast('新しく追加できる問題文が見つかりませんでした（作成済み、または解説・表紙ページ）', 'warning');
+          }
+        } catch (err) {
+          showToast('自動作成中にエラーが発生しました', 'error');
+        } finally {
+          btnPage.disabled = false;
+          btnAll.disabled = false;
+          progBox.classList.add('hidden');
+        }
+      }
+
+            // ==================== SPACED REPETITION ====================
       function computeNextSchedule(card, quality) {
         let ease = card.ease || 2.5;
         let reps = card.reps || 0;
@@ -2021,6 +2382,9 @@
         triggerDownload(new Blob([bytes], { type: 'application/pdf' }), doc.name);
         showToast(`「${doc.name}」をダウンロードしました`, 'success');
       });
+
+      $('btn-auto-page').addEventListener('click', () => runAutoGenerateCards('page'));
+      $('btn-auto-all').addEventListener('click', () => runAutoGenerateCards('all'));
 
       $('btn-toggle-extract').addEventListener('click', () => {
         const panel = $('extract-panel');
